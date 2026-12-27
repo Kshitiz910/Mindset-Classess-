@@ -214,6 +214,23 @@ window.onerror = function (msg, _src, line) {
     if ($("saveBadge")) $("saveBadge").textContent = "Save: " + txt;
   }
 
+  var healthFailCount = 0;
+
+  function fetchWithTimeout(url, opts, ms) {
+    if (typeof AbortController === "undefined") return fetch(url, opts);
+    var ctrl = new AbortController();
+    var id = setTimeout(function () { ctrl.abort(); }, ms || 8000);
+    return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }))
+      .finally(function () { clearTimeout(id); });
+  }
+
+  function setOnline() {
+    healthFailCount = 0;
+    var dot = $("netDot"), lbl = $("netLbl");
+    if (dot) dot.className = "dot";
+    if (lbl) lbl.textContent = "Server Online";
+  }
+
   function pingHealth() {
     var dot = $("netDot"), lbl = $("netLbl");
     if (!navigator.onLine) {
@@ -221,16 +238,24 @@ window.onerror = function (msg, _src, line) {
       if (lbl) lbl.textContent = "Offline";
       return;
     }
-    fetch("/api/health?t=" + Date.now(), { cache: "no-store" })
+    fetchWithTimeout("/api/health?t=" + Date.now(), { cache: "no-store" }, 12000)
       .then(function (r) {
-        if (r.ok) {
-          if (dot) dot.className = "dot";
-          if (lbl) lbl.textContent = "Server Online";
-        } else {
-          throw new Error("bad");
-        }
+        if (r.ok || r.status === 304) { setOnline(); return null; }
+        return fetchWithTimeout("/api/portal?t=" + Date.now(), { cache: "no-store" }, 12000);
+      })
+      .then(function (r2) {
+        if (!r2) return;
+        if (r2.ok || r2.status === 304) { setOnline(); return; }
+        throw new Error("bad");
       })
       .catch(function () {
+        healthFailCount++;
+        if (healthFailCount < 2) {
+          if (dot) dot.className = "dot";
+          if (lbl) lbl.textContent = "Waking Server...";
+          setTimeout(pingHealth, 2500);
+          return;
+        }
         if (dot) dot.className = "dot off";
         if (lbl) lbl.textContent = "Server Slow/Down";
       });
@@ -241,22 +266,45 @@ window.onerror = function (msg, _src, line) {
     return { setId: "init_" + cls.replace(/\s+/g, ""), title: "Sunday Assessment (" + cls + ")", minutes: 5, questions: FALLBACK_QS };
   }
 
-  function snapKey() {
-    var n = (($("sName") && $("sName").value) || "").trim().toLowerCase();
-    return "mc_snap_" + setId + "_" + ($("sCls").value || "Class 1") + "_" + n;
+  var startPhotoHash = "";
+
+  function hashDataUrl(dataUrl) {
+    if (!dataUrl) return "";
+    var h = 2166136261;
+    var step = Math.max(1, Math.floor(dataUrl.length / 400));
+    for (var i = 0; i < dataUrl.length; i += step) {
+      h ^= dataUrl.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return "p_" + (h >>> 0).toString(36);
+  }
+
+  function studentKey(name, cls) {
+    var n = (name || "").trim().toLowerCase().replace(/\s+/g, "_");
+    return "mc_stu_" + setId + "_" + (cls || "Class 1") + "_" + n;
+  }
+
+  function faceKey(cls, pHash) {
+    if (!pHash) return "";
+    return "mc_face_" + setId + "_" + (cls || "Class 1") + "_" + pHash;
   }
 
   function saveLocal(score, pct) {
     try {
-      var p = JSON.stringify({ completed: true, lockedAnswers: locked, score: score, pct: pct });
-      localStorage.setItem(snapKey(), p);
-      localStorage.setItem("mc_snap_dev_" + setId + "_" + ($("sCls").value || "Class 1") + "_" + devId, p);
+      var name = (($("sName") && $("sName").value) || "").trim() || "Student";
+      var cls = ($("sCls") && $("sCls").value) || "Class 1";
+      var pHash = startPhotoHash || hashDataUrl(startPhoto || lastPhoto);
+      var p = JSON.stringify({ completed: true, name: name, cls: cls, photoHash: pHash, lockedAnswers: locked, score: score, pct: pct });
+      localStorage.setItem(studentKey(name, cls), p);
+      if (pHash) localStorage.setItem(faceKey(cls, pHash), p);
     } catch (e) {}
   }
 
-  function loadLocal() {
+  function loadLocal(name, cls, pHash) {
     try {
-      var raw = localStorage.getItem(snapKey()) || localStorage.getItem("mc_snap_dev_" + setId + "_" + ($("sCls").value || "Class 1") + "_" + devId);
+      var nKey = studentKey(name, cls);
+      var raw = localStorage.getItem(nKey);
+      if (!raw && pHash) raw = localStorage.getItem(faceKey(cls, pHash));
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
   }
@@ -288,7 +336,7 @@ window.onerror = function (msg, _src, line) {
     fetch("/api/portal?t=" + Date.now(), { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (!d) return;
+        if (!d) return; setOnline();
         CFGS = d.configs || {};
         if ($("noticeBar")) $("noticeBar").textContent = "Notice: " + (d.notice || "Welcome to Mindset Classes!");
         if ($("nInput") && !$("nInput").value) $("nInput").value = d.notice || "";
@@ -335,6 +383,7 @@ window.onerror = function (msg, _src, line) {
     var shot = snapFrame(180, 135, 0.5);
     if (!shot) return alert("Camera preview not ready yet.");
     startPhoto = shot; lastPhoto = shot;
+    startPhotoHash = hashDataUrl(shot);
     if ($("camPreview")) {
       $("camPreview").src = shot;
       $("camPreview").style.display = "block";
@@ -398,8 +447,13 @@ window.onerror = function (msg, _src, line) {
   }
 
   function enterExam(p, cfg) {
-    var loc = loadLocal();
-    if ((p && p.completed) || (loc && loc.completed)) {
+    var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
+    var curCls = ($("sCls") && $("sCls").value) || "Class 1";
+    var curHash = startPhotoHash || hashDataUrl(startPhoto);
+    var loc = loadLocal(curName, curCls, curHash);
+    var serverCompleted = !!(p && p.completed);
+    var localCompleted = !!(loc && loc.completed);
+    if (serverCompleted || localCompleted) {
       readOnlySet = true;
       locked = (p && Array.isArray(p.lockedAnswers) && p.lockedAnswers.length) ? p.lockedAnswers : ((loc && loc.lockedAnswers) || []);
       idx = 0;
@@ -441,9 +495,10 @@ window.onerror = function (msg, _src, line) {
     setId = cfg.setId; qs = cfg.questions; done = false; snaps = 0; tabs = 0;
     $("snapLbl").textContent = "Snaps: 0"; $("tabLbl").textContent = "Tabs: 0";
     setSaveBadge("Syncing...");
+    var pHash = startPhotoHash || hashDataUrl(startPhoto);
     fetch("/api/progress/get", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId })
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photoHash: pHash })
     })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (p) { setSaveBadge("Synced"); enterExam(p, cfg); })
@@ -472,7 +527,7 @@ window.onerror = function (msg, _src, line) {
     setSaveBadge("Submitting...");
     fetch("/api/results", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photo: startPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photoHash: startPhotoHash || hashDataUrl(startPhoto || lastPhoto), photo: startPhoto || lastPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
     }).then(function (r) { return r.json(); }).then(function (d) {
       saveLocal(scoreStr, pctStr);
       setSaveBadge("Submitted");
@@ -511,7 +566,8 @@ window.onerror = function (msg, _src, line) {
     var cfg = getCfg(cls);
     var qList = Array.isArray(cfg.questions) ? cfg.questions : [];
     var ansArr = Array.isArray(r.lockedAnswers) ? r.lockedAnswers : [];
-    var html = "<div style='display:flex;justify-content:space-between;align-items:center'><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong><button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
+    var photoHtml = (r.photo ? "<img class='thumb' src='" + r.photo + "' alt='Start photo'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "' alt='Last check'/>" : "");
+    var html = "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><div><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong><div style='margin-top:6px'>" + (photoHtml || "No photo") + "</div></div><button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
     if (!qList.length) {
       html += "<div style='margin-top:8px;color:#cbd5e1'>Question set details unavailable.</div>";
     } else {
@@ -578,7 +634,7 @@ window.onerror = function (msg, _src, line) {
   }
   function resetAll() {
     fetch("/api/results", { method: "DELETE" }).then(function () {
-      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("mc_snap_") === 0) localStorage.removeItem(k); }); } catch (e) {}
+      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("mc_snap_") === 0 || k.indexOf("mc_stu_") === 0 || k.indexOf("mc_face_") === 0) localStorage.removeItem(k); }); } catch (e) {}
       hideDetail();
       loadResults(); loadPortal();
     });
@@ -606,7 +662,7 @@ window.onerror = function (msg, _src, line) {
   };
 
   pingHealth();
-  setInterval(pingHealth, 30000);
+  setTimeout(function(){ pingHealth(); setInterval(pingHealth, 60000); }, Math.floor(Math.random()*6000));
   loadPortal();
 })();
 </script>
