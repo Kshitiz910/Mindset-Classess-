@@ -4,7 +4,7 @@ const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 10000;
-const TEACHER_PASS = "67126712";
+const TEACHER_PASS = "MINDSET CLASSES";
 const CLASSES = [
   "Class 1", "Class 2", "Class 3", "Class 4", "Class 5",
   "Class 6", "Class 7", "Class 8", "Class 9", "Class 10"
