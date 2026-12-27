@@ -27,7 +27,8 @@
     .top{display:flex;justify-content:space-between;background:#0f172a;border:1px solid #38bdf8;border-radius:10px;padding:10px 12px;font-weight:800;margin-bottom:10px}
     .mon{display:flex;justify-content:space-between;gap:8px;background:#080d22;border:1px solid rgba(125,211,252,.3);border-radius:10px;padding:7px 12px;font-size:12px;color:#cbd5e1;margin-bottom:10px}
     .qbox{padding:14px;border-radius:12px;background:#05091a;border:1px solid rgba(186,230,253,.25)}
-    .opt{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;border-radius:10px;background:#0f172a;cursor:pointer}
+    .opt{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;border-radius:10px;background:#0f172a;cursor:pointer;border:1px solid transparent}
+    .opt.locked{opacity:.78;cursor:not-allowed;border-color:#38bdf8}
     .opt input{width:auto;margin:0}
     .hide{display:none}
     .hidden-cam{position:fixed;left:-9999px;top:-9999px;width:128px;height:96px;opacity:0;pointer-events:none}
@@ -35,6 +36,7 @@
     th,td{border:1px solid rgba(186,230,253,.25);padding:6px;text-align:left}
     video{width:100%;max-height:180px;border-radius:10px;background:#020617;margin-top:8px}
     .thumb{width:46px;height:46px;object-fit:cover;border-radius:6px;margin-right:4px}
+    .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.9);border:1px solid rgba(186,230,253,.3)}
   </style>
 </head>
 <body>
@@ -74,7 +76,7 @@
         <button type="button" class="btn sec" id="camBtn">Open Camera</button>
         <button type="button" class="btn warn hide" id="snapBtn">Capture Photo</button>
         <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Open camera &amp; capture photo to start.</div>
-        <button type="button" class="btn" id="startBtn" disabled>Start / Resume Test</button>
+        <button type="button" class="btn" id="startBtn" disabled>Start / View Locked Test</button>
         <div id="sOut" style="margin-top:10px;font-weight:800;color:#4ade80"></div>
       </div>
 
@@ -86,7 +88,9 @@
           <span id="tabLbl">Tabs: 0</span>
         </div>
         <div id="qCard" class="qbox"></div>
-        <button type="button" class="btn warn" id="lockBtn">Lock &amp; Next</button>
+        <div id="lockHint" style="font-size:12px;color:#7dd3fc;margin-top:8px">Tap an option to lock it permanently.</div>
+        <button type="button" class="btn warn" id="lockBtn" disabled>Lock &amp; Next</button>
+        <button type="button" class="btn sec hide" id="exitViewBtn">Back to Start</button>
       </div>
     </div>
 
@@ -138,15 +142,39 @@
         <div id="enqWrap"></div>
       </div>
     </div>
+
+    <footer class="footer">
+      <div style="font-weight:800;font-style:italic;color:#facc15;font-size:16px">Sharp minds today, bright futures tomorrow.</div>
+      <div style="font-size:12.5px;font-style:italic;color:#e2e8f0;margin-top:4px">Mindset Classes — Masjid Chowk, Nakhas Road, Hajipur, Vaishali</div>
+    </footer>
   </div>
 
 <script>
 (function () {
   var CFGS = {}, qs = [], idx = 0, locked = [], deadline = 0, timer = null, monTimer = null;
-  var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false;
+  var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false, readOnlySet = false;
   var devId = "dev_" + Math.random().toString(36).slice(2);
   try { devId = localStorage.getItem("mc_dev") || devId; localStorage.setItem("mc_dev", devId); } catch (e) {}
   function $(id) { return document.getElementById(id); }
+
+  function localSnapKey() {
+    var n = ($("sName").value || "").trim().toLowerCase();
+    return "mc_snap_" + setId + "_" + $("sCls").value + "_" + n;
+  }
+
+  function saveLocalCompleted(score, pct) {
+    try {
+      localStorage.setItem(localSnapKey(), JSON.stringify({ completed: true, lockedAnswers: locked, score: score, pct: pct }));
+      localStorage.setItem("mc_snap_dev_" + setId + "_" + $("sCls").value + "_" + devId, JSON.stringify({ completed: true, lockedAnswers: locked, score: score, pct: pct }));
+    } catch (e) {}
+  }
+
+  function loadLocalCompleted() {
+    try {
+      var raw = localStorage.getItem(localSnapKey()) || localStorage.getItem("mc_snap_dev_" + setId + "_" + $("sCls").value + "_" + devId);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
 
   function showTab(w) {
     var pairs = [["tStu","stuView","stu"],["tLead","leadView","lead"],["tEnq","enqView","enq"],["tTea","teaView","tea"]];
@@ -194,10 +222,51 @@
 
   function renderQ() {
     var q = qs[idx];
-    $("pLbl").textContent = "Q " + (idx + 1) + "/" + qs.length;
+    var alreadyLocked = readOnlySet || (locked[idx] !== undefined && locked[idx] !== null);
+    $("pLbl").textContent = "Q " + (idx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
     $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (idx + 1) + ". " + q.q + "</div>" +
-      q.options.map(function (o, i) { return "<label class='opt'><input type='radio' name='opt' value='" + i + "'><span>" + o + "</span></label>"; }).join("");
+      q.options.map(function (o, i) {
+        var hasAns = (locked[idx] !== undefined && locked[idx] !== null);
+        var checked = hasAns && Number(locked[idx]) === i ? " checked" : "";
+        var dis = alreadyLocked ? " disabled" : "";
+        var cls = alreadyLocked ? "opt locked" : "opt";
+        return "<label class='" + cls + "'><input type='radio' name='opt' value='" + i + "'" + checked + dis + "><span>" + o + "</span></label>";
+      }).join("");
+
+    if (readOnlySet) {
+      $("lockBtn").disabled = false;
+      $("lockBtn").textContent = idx < qs.length - 1 ? "Next Question (Read-Only)" : "Done (Read-Only)";
+      $("lockHint").textContent = "Yeh set submit ho chuka hai — aap dobara answer nahi de sakte. Naya set publish hone ka wait karein.";
+      $("exitViewBtn").className = "btn sec";
+      return;
+    }
+
+    $("exitViewBtn").className = "btn sec hide";
+    $("lockBtn").disabled = !(locked[idx] !== undefined && locked[idx] !== null);
     $("lockBtn").textContent = idx === qs.length - 1 ? "Lock & Submit" : "Lock & Next";
+    $("lockHint").textContent = (locked[idx] !== undefined && locked[idx] !== null)
+      ? "Answer locked! Ab change nahi ho sakta."
+      : "Tap an option to lock it permanently.";
+
+    var inputs = document.querySelectorAll("input[name='opt']");
+    for (var k = 0; k < inputs.length; k++) {
+      inputs[k].addEventListener("change", function (ev) {
+        if (readOnlySet || (locked[idx] !== undefined && locked[idx] !== null)) return;
+        locked[idx] = Number(ev.target.value);
+        var all = document.querySelectorAll("input[name='opt']");
+        for (var j = 0; j < all.length; j++) {
+          all[j].disabled = true;
+          if (all[j].parentElement) all[j].parentElement.className = "opt locked";
+        }
+        $("lockBtn").disabled = false;
+        $("lockHint").textContent = "Answer locked! Ab change nahi ho sakta.";
+        var next = Math.min(idx + 1, qs.length - 1);
+        fetch("/api/progress/save", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: $("sName").value.trim(), cls: $("sCls").value, setId: setId, deviceId: devId, completed: false, nextIdx: next, lockedAnswers: locked, deadline: deadline })
+        });
+      });
+    }
   }
 
   function finish(auto) {
@@ -209,13 +278,15 @@
       if (locked[i] !== undefined && locked[i] !== null) { cnt++; if (Number(locked[i]) === Number(qs[i].ans)) ok++; }
     }
     var tot = qs.length || 1, pct = Math.round((ok / tot) * 100);
+    var scoreStr = ok + "/" + tot, pctStr = pct + "%";
     fetch("/api/results", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photo: startPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: ok + "/" + tot, pct: pct + "%", pctNum: pct, status: auto ? "Auto" : "Submitted" })
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photo: startPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
     }).then(function (r) { return r.json(); }).then(function (d) {
+      saveLocalCompleted(scoreStr, pctStr);
       $("examBox").className = "hide"; $("startBox").className = "";
       startPhoto = ""; $("startBtn").disabled = true;
-      $("sOut").textContent = d.duplicate ? "Already completed this set." : (name + " (" + cls + ") — " + ok + "/" + tot + " (" + pct + "%)");
+      $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + "). Re-join karke sirf locked answers dekh sakte hain.") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
       loadPortal();
     });
   }
@@ -257,7 +328,19 @@
     fetch("/api/progress/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId }) })
       .then(function (r) { return r.json(); })
       .then(function (p) {
-        if (p.completed) { $("sOut").textContent = "Already completed this set."; return; }
+        var loc = loadLocalCompleted();
+        if ((p && p.completed) || (loc && loc.completed)) {
+          readOnlySet = true;
+          locked = (p && Array.isArray(p.lockedAnswers) && p.lockedAnswers.length) ? p.lockedAnswers : ((loc && loc.lockedAnswers) || []);
+          idx = 0;
+          clearInterval(timer); clearInterval(monTimer);
+          if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+          $("tLbl").textContent = "LOCKED";
+          $("startBox").className = "hide"; $("examBox").className = "";
+          renderQ();
+          return;
+        }
+        readOnlySet = false;
         locked = Array.isArray(p.lockedAnswers) ? p.lockedAnswers : [];
         idx = Math.min(Math.max(0, Number(p.nextIdx || 0)), qs.length - 1);
         deadline = (p.deadline && p.deadline > Date.now()) ? p.deadline : Date.now() + Number(cfg.minutes || 5) * 60000;
@@ -282,64 +365,5 @@
   };
 
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden && !done && $("examBox").className.indexOf("hide") === -1) {
-      tabs++; $("tabLbl").textContent = "Tabs: " + tabs;
-    }
-  });
-
-  $("lockBtn").onclick = function () {
-    if (done) return;
-    var el = document.querySelector("input[name='opt']:checked");
-    if (!el) return alert("Select option");
-    locked[idx] = Number(el.value);
-    var next = Math.min(idx + 1, qs.length - 1);
-    fetch("/api/progress/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("sName").value.trim(), cls: $("sCls").value, setId: setId, deviceId: devId, completed: false, nextIdx: next, lockedAnswers: locked, deadline: deadline }) });
-    if (idx < qs.length - 1) { idx++; renderQ(); } else finish(false);
-  };
-
-  $("enqBtn").onclick = function () {
-    fetch("/api/enquiry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ studentName: $("eName").value.trim(), cls: $("eCls").value, phone: $("ePhone").value.trim(), timing: $("eTime").value.trim() }) })
-      .then(function (r) { if (r.ok) $("eOut").textContent = "Enquiry submitted!"; });
-  };
-
-  function loadResults() {
-    fetch("/api/results").then(function (r) { return r.json(); }).then(function (rows) {
-      $("resWrap").innerHTML = "<table><tr><th>Photos</th><th>Name</th><th>Class</th><th>Score</th><th>Tabs</th></tr>" +
-        rows.map(function (r) {
-          var imgs = (r.photo ? "<img class='thumb' src='" + r.photo + "'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "'/>" : "");
-          return "<tr><td>" + (imgs || "-") + "</td><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.tabSwitches || 0) + "</td></tr>";
-        }).join("") + "</table>";
-    });
-  }
-  function loadEnquiries() {
-    fetch("/api/enquiries").then(function (r) { return r.json(); }).then(function (rows) {
-      $("enqWrap").innerHTML = "<table><tr><th>Student</th><th>Class</th><th>Phone</th><th>Timing</th></tr>" +
-        rows.map(function (e) { return "<tr><td>" + e.studentName + "</td><td>" + e.cls + "</td><td>" + e.phone + "</td><td>" + e.timing + "</td></tr>"; }).join("") + "</table>";
-    });
-  }
-
-  $("unlockBtn").onclick = function () {
-    fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value.trim() }) })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (!d.ok) return alert("Wrong password");
-        $("lockBox").className = "hide"; $("panelBox").className = "";
-        loadResults(); loadEnquiries();
-      });
-  };
-  $("nBtn").onclick = function () {
-    fetch("/api/notice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notice: $("nInput").value }) }).then(function () { alert("Saved"); loadPortal(); });
-  };
-  $("pubBtn").onclick = function () {
-    var list = JSON.parse($("cJson").value);
-    fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cls: $("cCls").value, title: $("cTitle").value, minutes: Number($("cMin").value || 5), questions: list }) }).then(function () { alert("Published"); loadPortal(); });
-  };
-  $("rstBtn").onclick = function () {
-    fetch("/api/results", { method: "DELETE" }).then(function () { loadResults(); loadPortal(); });
-  };
-
-  loadPortal();
-})();
-</script>
-</body></html>
-
+    if (document.hidden && !done && !readOnlySet && $("examBox").className.indexOf("hide") === -1) {
+      tabs++; $("tabLbl").te
