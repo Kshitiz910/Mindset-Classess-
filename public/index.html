@@ -196,13 +196,7 @@ window.onerror = function (msg, _src, line) {
 };
 
 (function () {
-  var FALLBACK_QS = [
-    { q: "Water boils at which temperature (at sea level)?", options: ["50°C", "100°C", "150°C", "200°C"], ans: 1 },
-    { q: "12 × 8 = ?", options: ["84", "92", "96", "108"], ans: 2 },
-    { q: "Which planet is known as the Red Planet?", options: ["Venus", "Mars", "Jupiter", "Saturn"], ans: 1 },
-    { q: "Capital city of Bihar is?", options: ["Gaya", "Patna", "Muzaffarpur", "Bhagalpur"], ans: 1 },
-    { q: "Plants release which gas during photosynthesis?", options: ["Carbon Dioxide", "Nitrogen", "Oxygen", "Hydrogen"], ans: 2 }
-  ];
+  var FALLBACK_QS = [];
   var CFGS = {}, RESULTS = [], qs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
   var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false, readOnlySet = false, attemptId = "";
   var devId = "dev_" + Math.random().toString(36).slice(2);
@@ -262,8 +256,12 @@ window.onerror = function (msg, _src, line) {
   }
 
   function getCfg(cls) {
-    if (CFGS && CFGS[cls] && Array.isArray(CFGS[cls].questions) && CFGS[cls].questions.length) return CFGS[cls];
-    return { setId: "init_" + cls.replace(/\s+/g, ""), title: "Sunday Assessment (" + cls + ")", minutes: 5, questions: FALLBACK_QS };
+    var key = String(cls || "").trim();
+    var c = CFGS && (CFGS[key] || CFGS[key.toLowerCase()]);
+    if (c && Array.isArray(c.questions) && c.questions.length) {
+      return Object.assign({}, c, { setId: c.setId || ("cls_" + key.replace(/\s+/g, "_").toLowerCase()) });
+    }
+    return { setId: "empty_" + key.replace(/\s+/g, "_").toLowerCase(), title: "Sunday Assessment (" + key + ")", minutes: 5, questions: [] };
   }
 
   var startPhotoHash = "";
@@ -336,7 +334,15 @@ window.onerror = function (msg, _src, line) {
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d) return; setOnline();
-        CFGS = d.configs || {};
+        var rawCfgs = d.configs || {};
+        CFGS = {};
+        Object.keys(rawCfgs).forEach(function (k) {
+          var v = rawCfgs[k];
+          if (v && typeof v === "object") {
+            var normCls = String(v.cls || k || "").trim();
+            CFGS[normCls] = Object.assign({}, v, { cls: normCls });
+          }
+        });
         if ($("noticeBar")) $("noticeBar").textContent = "Notice: " + (d.notice || "Welcome to Mindset Classes!");
         if ($("nInput") && !$("nInput").value) $("nInput").value = d.notice || "";
         var lb = d.leaderboard || [];
@@ -471,7 +477,6 @@ window.onerror = function (msg, _src, line) {
   function enterExam(p, cfg) {
     var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
     var curCls = ($("sCls") && $("sCls").value) || "Class 1";
-    var curHash = startPhotoHash || hashDataUrl(startPhoto);
     var loc = loadLocal(curName, curCls);
     var serverCompleted = !!(p && p.completed);
     var localCompleted = !!(loc && loc.completed);
@@ -515,6 +520,12 @@ window.onerror = function (msg, _src, line) {
     var name = (($("sName") && $("sName").value) || "").trim() || "Student";
     var cls = ($("sCls") && $("sCls").value) || "Class 1";
     var cfg = getCfg(cls);
+    if (!Array.isArray(cfg.questions) || !cfg.questions.length) {
+      if ($("sOut")) $("sOut").textContent = cls + " ke liye abhi koi questions upload nahi hue hain.";
+      alert(cls + " ke liye abhi koi questions upload nahi hue hain.");
+      return;
+    }
+    if ($("sOut")) $("sOut").textContent = "";
     setId = cfg.setId; qs = cfg.questions; done = false; readOnlySet = false; snaps = 0; tabs = 0;
     draft = []; locked = []; idx = 0;
     attemptId = devId + "_" + name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
@@ -654,7 +665,10 @@ window.onerror = function (msg, _src, line) {
   function publish() {
     var list; try { list = JSON.parse($("cJson").value); } catch (e) { return alert("Invalid JSON: " + e.message); }
     if (!Array.isArray(list) || !list.length) return alert("JSON must be a non-empty array.");
-    fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cls: $("cCls").value, title: $("cTitle").value, minutes: Number($("cMin").value || 5), questions: list }) }).then(function () { alert("Published"); loadPortal(); });
+    var targetCls = $("cCls").value;
+    var payload = { cls: targetCls, setId: "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now(), title: $("cTitle").value, minutes: Number($("cMin").value || 5), questions: list };
+    CFGS[targetCls] = payload;
+    fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function () { alert("Published for " + targetCls); loadPortal(); });
   }
   function resetAll() {
     fetch("/api/results", { method: "DELETE" }).then(function () {
