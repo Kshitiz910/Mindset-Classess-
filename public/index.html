@@ -28,13 +28,13 @@
     .mon{display:flex;justify-content:space-between;gap:8px;background:#080d22;border:1px solid rgba(125,211,252,.3);border-radius:10px;padding:7px 12px;font-size:12px;color:#cbd5e1;margin-bottom:10px}
     .qbox{padding:14px;border-radius:12px;background:#05091a;border:1px solid rgba(186,230,253,.25)}
     .opt{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;border-radius:10px;background:#0f172a;cursor:pointer;border:1px solid transparent}
-    .opt.locked{opacity:.78;cursor:not-allowed;border-color:#38bdf8}
+    .opt.locked{opacity:.78;cursor:not-allowed;border-color:#38bdf8;pointer-events:none}
     .opt input{width:auto;margin:0}
     .hide{display:none}
     .hidden-cam{position:fixed;left:-9999px;top:-9999px;width:128px;height:96px;opacity:0;pointer-events:none}
     table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
     th,td{border:1px solid rgba(186,230,253,.25);padding:6px;text-align:left}
-    video{width:100%;max-height:180px;border-radius:10px;background:#020617;margin-top:8px}
+    video{width:100%;min-height:140px;max-height:200px;object-fit:cover;border-radius:10px;background:#020617;margin-top:8px}
     .thumb{width:46px;height:46px;object-fit:cover;border-radius:6px;margin-right:4px}
     .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.9);border:1px solid rgba(186,230,253,.3)}
   </style>
@@ -151,11 +151,21 @@
 
 <script>
 (function () {
+  var FALLBACK_QS = [
+    { q: "Water boils at which temperature (at sea level)?", options: ["50°C", "100°C", "150°C", "200°C"], ans: 1 },
+    { q: "12 × 8 = ?", options: ["84", "92", "96", "108"], ans: 2 },
+    { q: "Which planet is known as the Red Planet?", options: ["Venus", "Mars", "Jupiter", "Saturn"], ans: 1 }
+  ];
   var CFGS = {}, qs = [], idx = 0, locked = [], deadline = 0, timer = null, monTimer = null;
   var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false, readOnlySet = false;
   var devId = "dev_" + Math.random().toString(36).slice(2);
   try { devId = localStorage.getItem("mc_dev") || devId; localStorage.setItem("mc_dev", devId); } catch (e) {}
   function $(id) { return document.getElementById(id); }
+
+  function getCfg(cls) {
+    if (CFGS && CFGS[cls] && Array.isArray(CFGS[cls].questions) && CFGS[cls].questions.length) return CFGS[cls];
+    return { setId: "fallback_" + cls.replace(/\s+/g, ""), title: "Sunday Assessment (" + cls + ")", minutes: 5, questions: FALLBACK_QS };
+  }
 
   function localSnapKey() {
     var n = ($("sName").value || "").trim().toLowerCase();
@@ -187,22 +197,22 @@
   }
 
   function syncCfg() {
-    var c = $("sCls").value, cfg = CFGS[c];
-    $("sTitle").textContent = (cfg && cfg.title) || ("Sunday Assessment (" + c + ")");
-    var cc = $("cCls").value, ccfg = CFGS[cc];
-    if (ccfg) {
-      $("cTitle").value = ccfg.title || "";
-      $("cMin").value = ccfg.minutes || 5;
-      $("cJson").value = JSON.stringify(ccfg.questions || [], null, 2);
-    }
+    var c = $("sCls").value || "Class 1", cfg = getCfg(c);
+    $("sTitle").textContent = cfg.title || ("Sunday Assessment (" + c + ")");
+    var cc = $("cCls").value || "Class 1", ccfg = getCfg(cc);
+    $("cTitle").value = ccfg.title || ("Sunday Assessment (" + cc + ")");
+    $("cMin").value = ccfg.minutes || 5;
+    $("cJson").value = JSON.stringify(ccfg.questions || [], null, 2);
   }
 
   function loadPortal() {
+    syncCfg();
     fetch("/api/portal?t=" + Date.now(), { cache: "no-store" })
-      .then(function (r) { return r.json(); })
+      .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
+        if (!d) return;
         CFGS = d.configs || {};
-        $("noticeBar").textContent = "Notice: " + (d.notice || "");
+        $("noticeBar").textContent = "Notice: " + (d.notice || "Welcome to Mindset Classes!");
         if (!$("nInput").value) $("nInput").value = d.notice || "";
         var lb = d.leaderboard || [];
         $("leadWrap").innerHTML = lb.length
@@ -213,21 +223,38 @@
   }
 
   function snapFrame(w, h, q) {
-    var v = $("camVideo");
-    if (!v.videoWidth) return "";
-    var c = $("camCanvas"); c.width = w; c.height = h;
-    c.getContext("2d").drawImage(v, 0, 0, w, h);
-    return c.toDataURL("image/jpeg", q);
+    try {
+      var v = $("camVideo");
+      if (!v || !v.videoWidth) return "";
+      var c = $("camCanvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(v, 0, 0, w, h);
+      return c.toDataURL("image/jpeg", q);
+    } catch (e) { return ""; }
+  }
+
+  function applyQuestionLockUI() {
+    var qIdx = idx;
+    var all = document.querySelectorAll("input[name='opt']");
+    for (var j = 0; j < all.length; j++) {
+      var val = Number(all[j].value);
+      all[j].checked = (locked[qIdx] !== undefined && locked[qIdx] !== null && Number(locked[qIdx]) === val);
+      all[j].disabled = true;
+      if (all[j].parentElement) all[j].parentElement.className = "opt locked";
+    }
+    $("lockBtn").disabled = false;
+    $("lockHint").textContent = readOnlySet
+      ? "Yeh set submit ho chuka hai — aap dobara answer nahi de sakte. Naya set publish hone ka wait karein."
+      : "Answer lock ho gaya! Ab change nahi ho sakta.";
   }
 
   function renderQ() {
-    var q = qs[idx];
-    var alreadyLocked = readOnlySet || (locked[idx] !== undefined && locked[idx] !== null);
-    $("pLbl").textContent = "Q " + (idx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
-    $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (idx + 1) + ". " + q.q + "</div>" +
+    var q = qs[idx], qIdx = idx;
+    var alreadyLocked = readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null);
+    $("pLbl").textContent = "Q " + (qIdx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
+    $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (qIdx + 1) + ". " + q.q + "</div>" +
       q.options.map(function (o, i) {
-        var hasAns = (locked[idx] !== undefined && locked[idx] !== null);
-        var checked = hasAns && Number(locked[idx]) === i ? " checked" : "";
+        var hasAns = (locked[qIdx] !== undefined && locked[qIdx] !== null);
+        var checked = hasAns && Number(locked[qIdx]) === i ? " checked" : "";
         var dis = alreadyLocked ? " disabled" : "";
         var cls = alreadyLocked ? "opt locked" : "opt";
         return "<label class='" + cls + "'><input type='radio' name='opt' value='" + i + "'" + checked + dis + "><span>" + o + "</span></label>";
@@ -235,43 +262,39 @@
 
     if (readOnlySet) {
       $("lockBtn").disabled = false;
-      $("lockBtn").textContent = idx < qs.length - 1 ? "Next Question (Read-Only)" : "Done (Read-Only)";
+      $("lockBtn").textContent = qIdx < qs.length - 1 ? "Next Question (Read-Only)" : "Done (Read-Only)";
       $("lockHint").textContent = "Yeh set submit ho chuka hai — aap dobara answer nahi de sakte. Naya set publish hone ka wait karein.";
       $("exitViewBtn").className = "btn sec";
       return;
     }
 
     $("exitViewBtn").className = "btn sec hide";
-    $("lockBtn").disabled = !(locked[idx] !== undefined && locked[idx] !== null);
-    $("lockBtn").textContent = idx === qs.length - 1 ? "Lock & Submit" : "Lock & Next";
-    $("lockHint").textContent = (locked[idx] !== undefined && locked[idx] !== null)
-      ? "Answer locked! Ab change nahi ho sakta."
-      : "Tap an option to lock it permanently.";
+    $("lockBtn").disabled = !alreadyLocked;
+    $("lockBtn").textContent = qIdx === qs.length - 1 ? "Lock & Submit" : "Lock & Next";
+    $("lockHint").textContent = alreadyLocked ? "Answer lock ho gaya! Ab change nahi ho sakta." : "Ek option tap karte hi lock ho jayega.";
 
-    var inputs = document.querySelectorAll("input[name='opt']");
-    for (var k = 0; k < inputs.length; k++) {
-      inputs[k].addEventListener("change", function (ev) {
-        if (readOnlySet || (locked[idx] !== undefined && locked[idx] !== null)) return;
-        locked[idx] = Number(ev.target.value);
-        var all = document.querySelectorAll("input[name='opt']");
-        for (var j = 0; j < all.length; j++) {
-          all[j].disabled = true;
-          if (all[j].parentElement) all[j].parentElement.className = "opt locked";
-        }
-        $("lockBtn").disabled = false;
-        $("lockHint").textContent = "Answer locked! Ab change nahi ho sakta.";
-        var next = Math.min(idx + 1, qs.length - 1);
-        fetch("/api/progress/save", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: $("sName").value.trim(), cls: $("sCls").value, setId: setId, deviceId: devId, completed: false, nextIdx: next, lockedAnswers: locked, deadline: deadline })
-        });
-      });
+    if (!alreadyLocked) {
+      var inputs = document.querySelectorAll("input[name='opt']");
+      for (var k = 0; k < inputs.length; k++) {
+        inputs[k].addEventListener("change", function (ev) {
+          if (readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null)) {
+            ev.preventDefault(); applyQuestionLockUI(); return;
+          }
+          locked[qIdx] = Number(ev.target.value);
+          applyQuestionLockUI();
+          var next = Math.min(qIdx + 1, qs.length - 1);
+          fetch("/api/progress/save", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: $("sName").value.trim(), cls: $("sCls").value, setId: setId, deviceId: devId, completed: false, nextIdx: next, lockedAnswers: locked, deadline: deadline })
+          }).catch(function () {});
+        }, { once: true });
+      }
     }
   }
 
   function finish(auto) {
     done = true; clearInterval(timer); clearInterval(monTimer);
-    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
     $("camVideo").className = "";
     var name = $("sName").value.trim() || "Student", cls = $("sCls").value, ok = 0, cnt = 0;
     for (var i = 0; i < qs.length; i++) {
@@ -288,6 +311,9 @@
       startPhoto = ""; $("startBtn").disabled = true;
       $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + "). Re-join karke sirf locked answers dekh sakte hain.") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
       loadPortal();
+    }).catch(function () {
+      $("examBox").className = "hide"; $("startBox").className = "";
+      $("sOut").textContent = name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")";
     });
   }
 
@@ -299,71 +325,44 @@
   $("cCls").onchange = syncCfg;
 
   $("camBtn").onclick = function () {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return alert("Camera not supported");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $("camStatus").textContent = "Camera API not supported on this browser.";
+      return;
+    }
+    $("camStatus").textContent = "Opening camera...";
     navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
       .then(function (s) {
         stream = s;
         $("camVideo").className = "";
         $("camVideo").srcObject = s;
+        $("camVideo").play().catch(function () {});
         $("snapBtn").className = "btn warn";
         $("camStatus").textContent = "Camera ready. Tap Capture Photo.";
-      }).catch(function () { alert("Camera permission denied"); });
+      }).catch(function (err) {
+        $("camStatus").textContent = "Camera permission denied: " + (err && err.message ? err.message : "check browser setting");
+      });
   };
 
   $("snapBtn").onclick = function () {
     var shot = snapFrame(180, 135, 0.5);
-    if (!shot) return alert("Camera preview not ready");
+    if (!shot) return alert("Camera preview not ready yet.");
     startPhoto = shot; lastPhoto = shot;
     $("startBtn").disabled = false;
     $("camStatus").textContent = "Photo captured. Ready to start.";
   };
 
   $("startBtn").onclick = function () {
-    var name = $("sName").value.trim(), cls = $("sCls").value, cfg = CFGS[cls];
+    var name = $("sName").value.trim(), cls = $("sCls").value, cfg = getCfg(cls);
     if (!name) return alert("Enter name");
     if (!startPhoto) return alert("Capture photo first");
-    if (!cfg || !cfg.questions || !cfg.questions.length) return alert("No questions");
     setId = cfg.setId; qs = cfg.questions; done = false; snaps = 0; tabs = 0;
     $("snapLbl").textContent = "Snaps: 0"; $("tabLbl").textContent = "Tabs: 0";
-    fetch("/api/progress/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId }) })
-      .then(function (r) { return r.json(); })
-      .then(function (p) {
-        var loc = loadLocalCompleted();
-        if ((p && p.completed) || (loc && loc.completed)) {
-          readOnlySet = true;
-          locked = (p && Array.isArray(p.lockedAnswers) && p.lockedAnswers.length) ? p.lockedAnswers : ((loc && loc.lockedAnswers) || []);
-          idx = 0;
-          clearInterval(timer); clearInterval(monTimer);
-          if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-          $("tLbl").textContent = "LOCKED";
-          $("startBox").className = "hide"; $("examBox").className = "";
-          renderQ();
-          return;
-        }
-        readOnlySet = false;
-        locked = Array.isArray(p.lockedAnswers) ? p.lockedAnswers : [];
-        idx = Math.min(Math.max(0, Number(p.nextIdx || 0)), qs.length - 1);
-        deadline = (p.deadline && p.deadline > Date.now()) ? p.deadline : Date.now() + Number(cfg.minutes || 5) * 60000;
-        $("startBox").className = "hide"; $("examBox").className = "";
-        renderQ();
-        $("camVideo").className = "hidden-cam";
-        clearInterval(monTimer);
-        monTimer = setInterval(function () {
-          if (done || !stream) return;
-          snaps++;
-          var shot = snapFrame(144, 108, 0.38);
-          if (shot) lastPhoto = shot;
-          $("snapLbl").textContent = "Snaps: " + snaps;
-        }, 10000);
-        clearInterval(timer);
-        timer = setInterval(function () {
-          var left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
-          $("tLbl").textContent = String(Math.floor(left/60)).padStart(2,"0") + ":" + String(left%60).padStart(2,"0");
-          if (left <= 0) finish(true);
-        }, 1000);
-      });
-  };
 
-  document.addEventListener("visibilitychange", function () {
-    if (document.hidden && !done && !readOnlySet && $("examBox").className.indexOf("hide") === -1) {
-      tabs++; $("tabLbl").te
+    function enterExam(p) {
+      var loc = loadLocalCompleted();
+      if ((p && p.completed) || (loc && loc.completed)) {
+        readOnlySet = true;
+        locked = (p && Array.isArray(p.lockedAnswers) && p.lockedAnswers.length) ? p.lockedAnswers : ((loc && loc.lockedAnswers) || []);
+        idx = 0;
+        clearInterval(timer); clearInterval(monTimer);
+        if (stream) { try { stream.getTracks().forEach(funct
