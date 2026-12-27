@@ -94,7 +94,9 @@ function saveState() {
 
 const state = loadState();
 
-const HTML_PAGE = `<!doctype html>
+function renderHtmlPage() {
+  const safePass = JSON.stringify(TEACHER_PASS);
+  return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -297,6 +299,7 @@ const HTML_PAGE = `<!doctype html>
   </div>
 
 <script>
+const TEACHER_PASS = ${safePass};
 let CONFIGS = {}, unlocked = false, timerId = null, deadline = 0, activeQs = [], activeCfg = null;
 
 function switchTab(t) {
@@ -421,7 +424,7 @@ async function submitTest(auto) {
 function unlockTeacher() {
   const pw = document.getElementById('teacherPass').value.trim();
   const msg = document.getElementById('lockMsg');
-  if (pw === "${TEACHER_PASS}") {
+  if (pw === TEACHER_PASS) {
     unlocked = true;
     msg.classList.add('hide');
     document.getElementById('lockBox').classList.add('hide');
@@ -493,8 +496,4 @@ async function loadResults() {
     rows
       .map(
         (r) =>
-          '<tr><td>' +
-          r.name +
-          '</td><td>' +
-          r.cls +
-          '</td><td>' 
+         
