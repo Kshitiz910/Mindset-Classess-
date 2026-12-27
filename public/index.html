@@ -203,8 +203,8 @@ window.onerror = function (msg, _src, line) {
     { q: "Capital city of Bihar is?", options: ["Gaya", "Patna", "Muzaffarpur", "Bhagalpur"], ans: 1 },
     { q: "Plants release which gas during photosynthesis?", options: ["Carbon Dioxide", "Nitrogen", "Oxygen", "Hydrogen"], ans: 2 }
   ];
-  var CFGS = {}, RESULTS = [], qs = [], idx = 0, locked = [], deadline = 0, timer = null, monTimer = null;
-  var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false, readOnlySet = false;
+  var CFGS = {}, RESULTS = [], qs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
+  var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false, readOnlySet = false, attemptId = "";
   var devId = "dev_" + Math.random().toString(36).slice(2);
   try { devId = localStorage.getItem("mc_dev") || devId; localStorage.setItem("mc_dev", devId); } catch (e) {}
 
@@ -300,11 +300,10 @@ window.onerror = function (msg, _src, line) {
     } catch (e) {}
   }
 
-  function loadLocal(name, cls, pHash) {
+  function loadLocal(name, cls) {
     try {
       var nKey = studentKey(name, cls);
       var raw = localStorage.getItem(nKey);
-      if (!raw && pHash) raw = localStorage.getItem(faceKey(cls, pHash));
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
   }
@@ -391,17 +390,33 @@ window.onerror = function (msg, _src, line) {
     $("camStatus").textContent = "Photo captured & previewed. Ready to start.";
   }
 
-  function lockOpt(qIdx, val) {
+  function selectOpt(qIdx, val) {
     if (readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null)) return;
-    locked[qIdx] = Number(val);
+    draft[qIdx] = Number(val);
     renderQ();
-    setSaveBadge("Saving...");
-    fetch("/api/progress/save", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: ($("sName").value || "").trim(), cls: $("sCls").value, setId: setId, deviceId: devId, completed: false, nextIdx: Math.min(qIdx + 1, qs.length - 1), lockedAnswers: locked, deadline: deadline })
-    })
-      .then(function () { setSaveBadge("Saved"); })
-      .catch(function () { setSaveBadge("Local Backup"); });
+  }
+
+  function submitCurrentAnswer() {
+    if (done || readOnlySet) return;
+    var qIdx = idx;
+    var alreadyLocked = locked[qIdx] !== undefined && locked[qIdx] !== null;
+    if (!alreadyLocked) {
+      if (draft[qIdx] === undefined || draft[qIdx] === null) return alert("Pehle option select karo.");
+      locked[qIdx] = Number(draft[qIdx]);
+      setSaveBadge("Saving...");
+      fetch("/api/progress/save", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: ($("sName").value || "").trim(), cls: $("sCls").value, setId: setId, deviceId: attemptId || devId, sharedDeviceId: devId, completed: false, nextIdx: Math.min(qIdx + 1, qs.length - 1), lockedAnswers: locked, deadline: deadline })
+      })
+        .then(function () { setSaveBadge("Saved"); })
+        .catch(function () { setSaveBadge("Local Backup"); });
+    }
+    if (qIdx < qs.length - 1) {
+      idx = qIdx + 1;
+      renderQ();
+    } else {
+      openConfirmSubmit();
+    }
   }
 
   function renderNav() {
@@ -415,6 +430,10 @@ window.onerror = function (msg, _src, line) {
 
   function jumpQ(i) {
     if (i < 0 || i >= qs.length) return;
+    if (!readOnlySet && i > idx) {
+      var curLocked = locked[idx] !== undefined && locked[idx] !== null;
+      if (!curLocked) return alert("Pehle current question ka answer submit karo, tab next question open hoga.");
+    }
     idx = i;
     renderQ();
   }
@@ -422,16 +441,17 @@ window.onerror = function (msg, _src, line) {
   function renderQ() {
     var q = qs[idx], qIdx = idx;
     var alreadyLocked = readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null);
+    var activeVal = alreadyLocked ? Number(locked[qIdx]) : (draft[qIdx] !== undefined && draft[qIdx] !== null ? Number(draft[qIdx]) : null);
     renderNav();
     $("pLbl").textContent = "Q " + (qIdx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
     $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (qIdx + 1) + ". " + q.q + "</div>" +
       q.options.map(function (o, i) {
-        var isSelected = (locked[qIdx] !== undefined && locked[qIdx] !== null && Number(locked[qIdx]) === i);
+        var isSelected = (activeVal !== null && activeVal === i);
         var checked = isSelected ? " checked" : "";
         var dis = alreadyLocked ? " disabled" : "";
         var cls = "opt" + (isSelected ? " selected" : "") + (alreadyLocked ? " locked" : "");
-        var hnd = alreadyLocked ? "" : " onclick='MC.lockOpt(" + qIdx + "," + i + ")'";
-        return "<label class=\"" + cls + "\"" + hnd + "><input type=\"radio\" name=\"opt\" value=\"" + i + "\"" + checked + dis + "><span>" + o + (isSelected ? " ✓" : "") + "</span></label>";
+        var hnd = alreadyLocked ? "" : " onclick='MC.selectOpt(" + qIdx + "," + i + ")'";
+        return "<label class=\"" + cls + "\"" + hnd + "><input type=\"radio\" name=\"opt\" value=\"" + i + "\"" + checked + dis + "><span>" + o + (isSelected ? (alreadyLocked ? " ✓" : " (Selected)") : "") + "</span></label>";
       }).join("");
     if (readOnlySet) {
       $("lockBtn").disabled = false;
@@ -441,16 +461,17 @@ window.onerror = function (msg, _src, line) {
       return;
     }
     $("exitViewBtn").className = "btn sec hide";
-    $("lockBtn").disabled = !alreadyLocked;
-    $("lockBtn").textContent = qIdx === qs.length - 1 ? "Lock & Submit" : "Lock & Next";
-    $("lockHint").textContent = alreadyLocked ? "Answer select aur lock ho gaya! Ab change nahi ho sakta." : "Ek option tap karte hi select aur lock ho jayega.";
+    $("lockBtn").disabled = (activeVal === null);
+    $("lockBtn").textContent = qIdx === qs.length - 1 ? "Submit Answer & Finish" : "Submit Answer & Next";
+    $("lockHint").textContent = alreadyLocked
+      ? "Yeh answer submit/lock ho chuka hai."
+      : (activeVal !== null ? "Option change kar sakte hain. Next question ke liye 'Submit Answer & Next' dabayein." : "Option chunein — jab tak submit nahi karenge, next question open nahi hoga.");
   }
 
   function enterExam(p, cfg) {
     var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
     var curCls = ($("sCls") && $("sCls").value) || "Class 1";
-    var curHash = startPhotoHash || hashDataUrl(startPhoto);
-    var loc = loadLocal(curName, curCls, curHash);
+    var loc = loadLocal(curName, curCls);
     var serverCompleted = !!(p && p.completed);
     var localCompleted = !!(loc && loc.completed);
     if (serverCompleted || localCompleted) {
@@ -465,6 +486,7 @@ window.onerror = function (msg, _src, line) {
       return;
     }
     readOnlySet = false;
+    draft = [];
     locked = (p && Array.isArray(p.lockedAnswers)) ? p.lockedAnswers : [];
     idx = Math.min(Math.max(0, Number((p && p.nextIdx) || 0)), qs.length - 1);
     deadline = (p && p.deadline && p.deadline > Date.now()) ? p.deadline : Date.now() + Number(cfg.minutes || 5) * 60000;
@@ -492,13 +514,15 @@ window.onerror = function (msg, _src, line) {
     var name = (($("sName") && $("sName").value) || "").trim() || "Student";
     var cls = ($("sCls") && $("sCls").value) || "Class 1";
     var cfg = getCfg(cls);
-    setId = cfg.setId; qs = cfg.questions; done = false; snaps = 0; tabs = 0;
+    setId = cfg.setId; qs = cfg.questions; done = false; readOnlySet = false; snaps = 0; tabs = 0;
+    draft = []; locked = []; idx = 0;
+    attemptId = devId + "_" + name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
     $("snapLbl").textContent = "Snaps: 0"; $("tabLbl").textContent = "Tabs: 0";
     setSaveBadge("Syncing...");
     var pHash = startPhotoHash || hashDataUrl(startPhoto);
     fetch("/api/progress/get", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photoHash: pHash })
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId, sharedDeviceId: devId, photoHash: pHash })
     })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (p) { setSaveBadge("Synced"); enterExam(p, cfg); })
@@ -527,12 +551,12 @@ window.onerror = function (msg, _src, line) {
     setSaveBadge("Submitting...");
     fetch("/api/results", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photoHash: startPhotoHash || hashDataUrl(startPhoto || lastPhoto), photo: startPhoto || lastPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId || devId, sharedDeviceId: devId, photoHash: startPhotoHash || hashDataUrl(startPhoto || lastPhoto), photo: startPhoto || lastPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
     }).then(function (r) { return r.json(); }).then(function (d) {
       saveLocal(scoreStr, pctStr);
       setSaveBadge("Submitted");
       $("examBox").className = "hide"; $("startBox").className = "";
-      startPhoto = "";
+      startPhoto = ""; lastPhoto = ""; startPhotoHash = ""; attemptId = ""; if ($("camPreview")) { $("camPreview").src = ""; $("camPreview").style.display = "none"; } if ($("camStatus")) $("camStatus").textContent = "Next student: Open camera & capture photo (or start if blocked).";
       $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + ").") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
       loadPortal();
     }).catch(function () {
@@ -550,8 +574,7 @@ window.onerror = function (msg, _src, line) {
       else { $("examBox").className = "hide"; $("startBox").className = ""; $("sOut").textContent = "Set locked hai — naya answer nahi de sakte."; }
       return;
     }
-    if (locked[idx] === undefined || locked[idx] === null) return alert("Pehle option select karo");
-    if (idx < qs.length - 1) { idx++; renderQ(); } else openConfirmSubmit();
+    submitCurrentAnswer();
   }
 
   function exitView() {
@@ -654,7 +677,7 @@ window.onerror = function (msg, _src, line) {
 
   window.MC = {
     tab: tab, sync: sync, openCam: openCam, snap: snap, start: start,
-    lockOpt: lockOpt, jumpQ: jumpQ, nextOrSubmit: nextOrSubmit,
+    selectOpt: selectOpt, jumpQ: jumpQ, nextOrSubmit: nextOrSubmit,
     openConfirmSubmit: openConfirmSubmit, closeConfirm: closeConfirm, confirmSubmit: confirmSubmit,
     exitView: exitView, unlock: unlock, saveNotice: saveNotice,
     insertSampleJson: insertSampleJson, publish: publish,
