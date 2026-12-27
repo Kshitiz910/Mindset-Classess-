@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mindset Classes</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <style>
     *{box-sizing:border-box}
     html,body{margin:0;padding:0;min-height:100%;color:#fff;font-family:system-ui,sans-serif;background:#050716 url("/galaxy.jpg") center/cover no-repeat}
@@ -21,11 +22,14 @@
     label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
     input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(186,230,253,.3);background:#05091a;color:#fff}
     .btn{width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
     .btn.sec{background:#334155}.btn.warn{background:#d97706}
     .cam-box{margin-top:10px;padding:12px;border-radius:12px;background:rgba(5,9,26,.8);border:1px solid rgba(125,211,252,.3)}
-    video,canvas{width:100%;max-height:240px;object-fit:cover;border-radius:10px;background:#020617}
+    video,canvas{width:100%;max-height:220px;object-fit:cover;border-radius:10px;background:#020617}
     .thumb{width:64px;height:64px;object-fit:cover;border-radius:8px}
     .top-bar{position:sticky;top:8px;z-index:5;display:flex;justify-content:space-between;gap:10px;background:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:10px 14px;font-weight:900;margin-bottom:10px}
+    .live-strip{display:flex;align-items:center;gap:10px;background:rgba(15,23,42,.9);border:1px solid rgba(125,211,252,.35);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:12.5px}
+    .live-strip video{width:76px;height:56px;max-height:56px;flex:0 0 auto}
     .q-box{padding:14px;border-radius:14px;background:rgba(5,9,26,.82);border:1px solid rgba(186,230,253,.28)}
     .q-meta{font-size:12px;color:#7dd3fc;font-weight:800;text-transform:uppercase;margin-bottom:6px}
     .q-text{font-size:17px;font-weight:800;margin-bottom:12px}
@@ -59,21 +63,28 @@
         <label>Student Name</label><input id="sName" placeholder="Enter student name" />
         <label>Class</label><select id="sCls" onchange="syncPreview()"></select>
         <div class="cam-box">
-          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Live Camera Verification</div>
+          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Live Human Face Verification (Auto every 10s during test)</div>
           <video id="camVideo" playsinline autoplay muted></video>
           <canvas id="camCanvas" class="hide"></canvas>
-          <button type="button" class="btn sec" onclick="enableCamera()">Open Live Camera</button>
-          <button type="button" class="btn warn hide" id="snapBtn" onclick="capturePhoto()">Capture Photo</button>
-          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Camera photo not captured yet.</div>
+          <button type="button" class="btn sec" onclick="enableCamera()">Open Camera &amp; Load Face AI</button>
+          <button type="button" class="btn warn hide" id="snapBtn" onclick="verifyStartFace()">Verify My Face</button>
+          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Face not verified yet.</div>
         </div>
         <button class="btn" id="startBtn" onclick="startTest()" disabled>Start Test</button>
         <div id="sOut" style="margin-top:12px;font-weight:800;color:#4ade80"></div>
       </div>
       <div id="examBox" class="hide">
         <div class="top-bar"><span id="progressLbl">Q 1/1</span><span id="timer">00:00</span></div>
+        <div class="live-strip">
+          <video id="examVideo" playsinline autoplay muted></video>
+          <div>
+            <div style="font-weight:800;color:#7dd3fc">Auto Face Check (10s)</div>
+            <div id="liveCheckStatus">Monitoring...</div>
+          </div>
+        </div>
         <div id="qCard" class="q-box"></div>
         <button class="btn warn" id="lockBtn" onclick="lockAndNext()">Lock &amp; Next Question</button>
-        <div class="note">Once locked, previous answers cannot be changed.</div>
+        <div class="note">Test never pauses for alerts; mismatches are logged for teacher review.</div>
       </div>
     </div>
     <div id="teaView" class="card hide">
@@ -102,7 +113,10 @@
   </div>
 <script>
 const CLASSES=["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
-let CFGS={},timerId=null,deadline=0,activeQs=[],curIdx=0,lockedAnswers=[],submitting=false,camStream=null,capturedPhoto="";
+const MODEL_URL="https://justadudewhohacks.github.io/face-api.js/models";
+let CFGS={},timerId=null,checkId=null,deadline=0,activeQs=[],curIdx=0,lockedAnswers=[],submitting=false;
+let camStream=null,modelsLoaded=false,baseDescriptor=null,capturedPhoto="",latestCheckPhoto="",faceAlerts=0,checksDone=0;
+
 const DEVICE_ID=(()=>{try{let id=localStorage.getItem("mc_device_id");if(!id){id="dev_"+Math.random().toString(36).slice(2)+"_"+Date.now();localStorage.setItem("mc_device_id",id)}return id}catch(e){return"dev_fb"}})();
 function fillSelects(){for(const id of["sCls","cCls"])document.getElementById(id).innerHTML=CLASSES.map(c=>"<option>"+c+"</option>").join("")}
 function tab(w){document.getElementById("tStu").classList.toggle("active",w==="stu");document.getElementById("tTea").classList.toggle("active",w==="tea");document.getElementById("stuView").classList.toggle("hide",w!=="stu");document.getElementById("teaView").classList.toggle("hide",w!=="tea")}
@@ -110,15 +124,149 @@ async function loadCfgs(){CFGS=await(await fetch("/api/configs")).json();syncPre
 function syncPreview(){const c=document.getElementById("sCls").value;document.getElementById("sTitle").textContent=(CFGS[c]&&CFGS[c].title)||("Sunday Assessment ("+c+")")}
 function fillCfg(){const c=document.getElementById("cCls").value;const cfg=CFGS[c]||{title:"",minutes:5,questions:[]};document.getElementById("cTitle").value=cfg.title;document.getElementById("cMin").value=cfg.minutes;document.getElementById("cJson").value=JSON.stringify(cfg.questions,null,2)}
 function convertPlainToJson(){const raw=document.getElementById("cPlain").value.trim();if(!raw)return alert("Paste MCQs first");const out=[];for(const b of raw.split(/\n\s*\n/)){const lines=b.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);let q="",ans=0;const options=[];for(const l of lines){if(/^q\s*[:.)-]/i.test(l))q=l.replace(/^q\s*[:.)-]\s*/i,"");else if(/^[a-d]\s*[).:-]/i.test(l))options.push(l.replace(/^[a-d]\s*[).:-]\s*/i,""));else if(/^ans\s*[:=-]/i.test(l)){const v=l.replace(/^ans\s*[:=-]\s*/i,"").toUpperCase();const m={A:0,B:1,C:2,D:3,"0":0,"1":1,"2":2,"3":3};if(v in m)ans=m[v]}}if(q&&options.length>=2)out.push({q,options:options.slice(0,4),ans})}if(!out.length)return alert("Format check karein");document.getElementById("cJson").value=JSON.stringify(out,null,2);alert("Converted "+out.length+" Qs")}
-async function enableCamera(){try{camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});document.getElementById("camVideo").srcObject=camStream;document.getElementById("snapBtn").classList.remove("hide");document.getElementById("camStatus").textContent="Camera ready."}catch(e){alert("Camera permission denied")}}
-function capturePhoto(){const v=document.getElementById("camVideo"),c=document.getElementById("camCanvas");if(!v.videoWidth)return;c.width=320;c.height=240;c.getContext("2d").drawImage(v,0,0,320,240);capturedPhoto=c.toDataURL("image/jpeg",.65);if(camStream)camStream.getTracks().forEach(t=>t.stop());document.getElementById("camStatus").textContent="Photo captured.";document.getElementById("startBtn").disabled=false}
-function startTest(){const name=document.getElementById("sName").value.trim();if(!name)return alert("Enter name");if(!capturedPhoto)return alert("Capture photo first");const cls=document.getElementById("sCls").value;try{if(localStorage.getItem("mc_done_"+cls+"_"+name.toLowerCase()))return alert("Already attempted")}catch(e){}const cfg=CFGS[cls];if(!cfg||!cfg.questions||!cfg.questions.length)return alert("No questions");activeQs=cfg.questions.slice(0,Number(cfg.target_count||cfg.questions.length));curIdx=0;lockedAnswers=[];submitting=false;document.getElementById("sOut").textContent="";document.getElementById("startBox").classList.add("hide");document.getElementById("examBox").classList.remove("hide");renderQ();deadline=Date.now()+Number(cfg.minutes||5)*60000;clearInterval(timerId);const tick=()=>{const left=Math.max(0,Math.floor((deadline-Date.now())/1000));document.getElementById("timer").textContent="Time Left: "+String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");if(left<=0){clearInterval(timerId);submitTest(true)}};tick();timerId=setInterval(tick,1000)}
+
+async function ensureFaceModels(){
+  if(modelsLoaded)return true;
+  if(!window.faceapi)return false;
+  document.getElementById("camStatus").textContent="Loading face AI models...";
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+    faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+  ]);
+  modelsLoaded=true;
+  return true;
+}
+
+async function enableCamera(){
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
+    document.getElementById("camVideo").srcObject=camStream;
+    const ok=await ensureFaceModels();
+    document.getElementById("snapBtn").classList.remove("hide");
+    document.getElementById("camStatus").textContent=ok?"Camera ready. Look directly at camera & tap Verify My Face.":"Face AI CDN failed; retry.";
+  }catch(e){alert("Camera permission denied or unavailable")}
+}
+
+function snapBase64(video,w=240,h=180,q=.5){
+  const c=document.getElementById("camCanvas");
+  c.width=w;c.height=h;
+  c.getContext("2d").drawImage(video,0,0,w,h);
+  return c.toDataURL("image/jpeg",q);
+}
+
+async function detectSingleFace(video){
+  if(!modelsLoaded||!window.faceapi||!video.videoWidth)return null;
+  const opts=new faceapi.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:.5});
+  const det=await faceapi.detectSingleFace(video,opts).withFaceLandmarks(true).withFaceDescriptor();
+  return det||null;
+}
+
+async function verifyStartFace(){
+  const v=document.getElementById("camVideo");
+  if(!v.videoWidth)return alert("Camera preview not ready");
+  const ok=await ensureFaceModels();
+  if(!ok)return alert("Face AI models could not load");
+  document.getElementById("camStatus").textContent="Checking real human face...";
+  const det=await detectSingleFace(v);
+  if(!det){
+    baseDescriptor=null;capturedPhoto="";document.getElementById("startBtn").disabled=true;
+    document.getElementById("camStatus").textContent="No human face detected. Wall/objects are not allowed.";
+    return;
+  }
+  baseDescriptor=det.descriptor;
+  capturedPhoto=snapBase64(v,240,180,.55);
+  latestCheckPhoto=capturedPhoto;
+  document.getElementById("camStatus").textContent="Verified (score "+Math.round(det.detection.score*100)+"%). Ready to start.";
+  document.getElementById("startBtn").disabled=false;
+}
+
+function startContinuousFaceCheck(){
+  clearInterval(checkId);
+  faceAlerts=0;checksDone=0;
+  const ev=document.getElementById("examVideo");
+  ev.srcObject=camStream;
+  checkId=setInterval(async()=>{
+    if(submitting||!baseDescriptor)return;
+    checksDone++;
+    try{
+      const det=await detectSingleFace(ev);
+      latestCheckPhoto=snapBase64(ev,160,120,.45);
+      if(!det){
+        faceAlerts++;
+        document.getElementById("liveCheckStatus").textContent="No face ("+faceAlerts+" alerts) — test continuing";
+        return;
+      }
+      const dist=faceapi.euclideanDistance(baseDescriptor,det.descriptor);
+      if(dist>0.62){
+        faceAlerts++;
+        document.getElementById("liveCheckStatus").textContent="Mismatch ("+faceAlerts+" alerts) — test continuing";
+      }else{
+        document.getElementById("liveCheckStatus").textContent="Matched ("+checksDone+" checks, "+faceAlerts+" alerts)";
+      }
+    }catch(e){
+      document.getElementById("liveCheckStatus").textContent="Check skipped — test continuing";
+    }
+  },10000);
+}
+
+function startTest(){
+  const name=document.getElementById("sName").value.trim();
+  if(!name)return alert("Enter name");
+  if(!baseDescriptor||!capturedPhoto)return alert("Verify human face first");
+  const cls=document.getElementById("sCls").value;
+  try{if(localStorage.getItem("mc_done_"+cls+"_"+name.toLowerCase()))return alert("Already attempted")}catch(e){}
+  const cfg=CFGS[cls];
+  if(!cfg||!cfg.questions||!cfg.questions.length)return alert("No questions");
+  activeQs=cfg.questions.slice(0,Number(cfg.target_count||cfg.questions.length));
+  curIdx=0;lockedAnswers=[];submitting=false;
+  document.getElementById("sOut").textContent="";
+  document.getElementById("startBox").classList.add("hide");
+  document.getElementById("examBox").classList.remove("hide");
+  renderQ();
+  startContinuousFaceCheck();
+  deadline=Date.now()+Number(cfg.minutes||5)*60000;
+  clearInterval(timerId);
+  const tick=()=>{const left=Math.max(0,Math.floor((deadline-Date.now())/1000));document.getElementById("timer").textContent="Time Left: "+String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");if(left<=0){clearInterval(timerId);submitTest(true)}};
+  tick();timerId=setInterval(tick,1000);
+}
 function renderQ(){const q=activeQs[curIdx];document.getElementById("progressLbl").textContent="Q "+(curIdx+1)+"/"+activeQs.length+" (Locked:"+lockedAnswers.length+")";document.getElementById("qCard").innerHTML="<div class='q-meta'>Locked Step Mode</div><div class='q-text'>Q"+(curIdx+1)+". "+q.q+"</div>"+q.options.map((o,i)=>"<label class='opt'><input type='radio' name='curOpt' value='"+i+"'><span>"+o+"</span></label>").join("");const b=document.getElementById("lockBtn");b.textContent=curIdx===activeQs.length-1?"Lock & Submit Test":"Lock & Next Question";b.className=curIdx===activeQs.length-1?"btn":"btn warn"}
 function lockAndNext(){if(submitting)return;const el=document.querySelector("input[name='curOpt']:checked");if(!el)return alert("Select option");lockedAnswers[curIdx]=Number(el.value);if(curIdx<activeQs.length-1){curIdx++;renderQ()}else submitTest(false)}
-async function submitTest(auto){if(submitting)return;submitting=true;clearInterval(timerId);const name=document.getElementById("sName").value.trim()||"Student",cls=document.getElementById("sCls").value;let ok=0;for(let i=0;i<lockedAnswers.length;i++)if(lockedAnswers[i]!==undefined&&Number(lockedAnswers[i])===Number(activeQs[i].ans))ok++;const total=activeQs.length||1;const row={name,cls,deviceId:DEVICE_ID,photo:capturedPhoto,score:ok+"/"+total,pct:Math.round(ok/total*100)+"%",status:auto?"Auto Submitted":"Submitted"};const r=await fetch("/api/results",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(row)});const d=await r.json().catch(()=>({}));document.getElementById("examBox").classList.add("hide");document.getElementById("startBox").classList.remove("hide");if(!r.ok||d.duplicate){document.getElementById("sOut").style.color="#f87171";document.getElementById("sOut").textContent="Duplicate attempt blocked.";return}try{localStorage.setItem("mc_done_"+cls+"_"+name.toLowerCase(),"1")}catch(e){}capturedPhoto="";document.getElementById("startBtn").disabled=true;document.getElementById("sOut").style.color="#4ade80";document.getElementById("sOut").textContent=row.name+" ("+cls+") — "+row.score+" ("+row.pct+")"}
+
+async function submitTest(auto){
+  if(submitting)return;
+  submitting=true;
+  clearInterval(timerId);
+  clearInterval(checkId);
+  if(camStream)camStream.getTracks().forEach(t=>t.stop());
+
+  const name=document.getElementById("sName").value.trim()||"Student",cls=document.getElementById("sCls").value;
+  let ok=0;
+  for(let i=0;i<lockedAnswers.length;i++)if(lockedAnswers[i]!==undefined&&Number(lockedAnswers[i])===Number(activeQs[i].ans))ok++;
+  const total=activeQs.length||1;
+  const row={
+    name,cls,deviceId:DEVICE_ID,
+    photo:capturedPhoto,
+    lastCheckPhoto:latestCheckPhoto,
+    faceAlerts,checksDone,
+    score:ok+"/"+total,
+    pct:Math.round(ok/total*100)+"%",
+    status:(auto?"Auto Submitted":"Submitted")+" • Alerts:"+faceAlerts
+  };
+  const r=await fetch("/api/results",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(row)});
+  const d=await r.json().catch(()=>({}));
+  document.getElementById("examBox").classList.add("hide");
+  document.getElementById("startBox").classList.remove("hide");
+  if(!r.ok||d.duplicate){document.getElementById("sOut").style.color="#f87171";document.getElementById("sOut").textContent="Duplicate attempt blocked.";return}
+  try{localStorage.setItem("mc_done_"+cls+"_"+name.toLowerCase(),"1")}catch(e){}
+  baseDescriptor=null;capturedPhoto="";document.getElementById("startBtn").disabled=true;
+  document.getElementById("sOut").style.color="#4ade80";
+  document.getElementById("sOut").textContent=row.name+" ("+cls+") — "+row.score+" ("+row.pct+") • Alerts: "+faceAlerts;
+}
+
 async function unlock(){const r=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:document.getElementById("pw").value.trim()})});const d=await r.json();if(!d.ok)return alert("Wrong password");document.getElementById("lockBox").classList.add("hide");document.getElementById("panelBox").classList.remove("hide");loadResults()}
 async function saveCfg(){const cls=document.getElementById("cCls").value;const qs=JSON.parse(document.getElementById("cJson").value);await fetch("/api/configs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cls,title:document.getElementById("cTitle").value,minutes:Number(document.getElementById("cMin").value||5),target_count:qs.length,questions:qs})});alert("Published");loadCfgs()}
-async function loadResults(){const rows=await(await fetch("/api/results")).json();document.getElementById("resWrap").innerHTML="<table><tr><th>Photo</th><th>Name</th><th>Class</th><th>Score</th><th>%</th><th>Status</th></tr>"+rows.map(r=>"<tr><td>"+(r.photo?"<img class='thumb' src='"+r.photo+"'/>":"-")+"</td><td>"+r.name+"</td><td>"+r.cls+"</td><td>"+r.score+"</td><td>"+r.pct+"</td><td>"+(r.status||"")+"</td></tr>").join("")+"</table>"}
+async function loadResults(){const rows=await(await fetch("/api/results")).json();document.getElementById("resWrap").innerHTML="<table><tr><th>Start</th><th>Last</th><th>Name</th><th>Class</th><th>Score</th><th>Alerts</th><th>Status</th></tr>"+rows.map(r=>"<tr><td>"+(r.photo?"<img class='thumb' src='"+r.photo+"'/>":"-")+"</td><td>"+(r.lastCheckPhoto?"<img class='thumb' src='"+r.lastCheckPhoto+"'/>":"-")+"</td><td>"+r.name+"</td><td>"+r.cls+"</td><td>"+r.score+"</td><td>"+(r.faceAlerts??0)+"</td><td>"+(r.status||"")+"</td></tr>").join("")+"</table>"}
 async function resetAttempts(){await fetch("/api/results",{method:"DELETE"});loadResults()}
 fillSelects();loadCfgs();
 </script>
