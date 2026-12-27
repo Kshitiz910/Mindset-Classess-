@@ -10,7 +10,7 @@ app.use(express.json({ limit: "2mb" }));
 
 const state = {
   cfg: {
-    title: "Weekly Test (Class 1 to 10)",
+    title: "Sunday Assessment (Class 1 to 10)",
     chapters: "Chapter 1",
     minutes: 5,
     target_count: 5,
@@ -118,6 +118,44 @@ const HTML_PAGE = `<!doctype html>
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
     th, td { border: 1px solid rgba(186,230,253,0.25); padding: 8px; text-align: left; }
     .hide { display: none; }
+    .mc-footer {
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 18px;
+      text-align: center;
+      background: linear-gradient(135deg, rgba(12, 24, 58, 0.78), rgba(15, 118, 110, 0.28));
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .mc-footer-quote {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      background: linear-gradient(90deg, #facc15, #7dd3fc, #4ade80);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .mc-footer-sub {
+      margin: 6px 0 10px;
+      font-size: 12.5px;
+      color: #e2e8f0;
+    }
+    .mc-badges {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+    .mc-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: #bae6fd;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(5, 9, 26, 0.75);
+      border: 1px solid rgba(125, 211, 252, 0.28);
+    }
   </style>
 </head>
 <body>
@@ -135,7 +173,7 @@ const HTML_PAGE = `<!doctype html>
 
     <div id="studentView">
       <div class="card">
-        <h3 id="testTitle" style="margin:0;">Weekly Test</h3>
+        <h3 id="testTitle" style="margin:0;">Sunday Assessment (Class 1 to 10)</h3>
         <div class="stats">
           <div class="stat"><small>Total Questions</small><b id="qCount">5</b></div>
           <div class="stat"><small>Question Type</small><b>MCQ</b></div>
@@ -198,6 +236,16 @@ const HTML_PAGE = `<!doctype html>
         </div>
       </div>
     </div>
+
+    <footer class="mc-footer">
+      <p class="mc-footer-quote">Sharp minds today, bright futures tomorrow.</p>
+      <p class="mc-footer-sub"><strong>Mindset Classes</strong> — Masjid Chowk, Nakhas Road, Hajipur, Vaishali</p>
+      <div class="mc-badges">
+        <span class="mc-badge">Concept Clarity</span>
+        <span class="mc-badge">Weekly Discipline</span>
+        <span class="mc-badge">Class 1–10</span>
+      </div>
+    </footer>
   </div>
 
 <script>
@@ -329,7 +377,7 @@ async function saveCfg() {
     return;
   }
   const payload = {
-    title: document.getElementById('cfgTitle').value.trim() || 'Weekly Test',
+    title: document.getElementById('cfgTitle').value.trim() || 'Sunday Assessment (Class 1 to 10)',
     target_count: Number(document.getElementById('cfgCount').value || 5),
     minutes: Number(document.getElementById('cfgMinutes').value || 5),
     chapters: document.getElementById('cfgChapters').value.trim() || 'Chapter 1',
@@ -409,7 +457,7 @@ app.post("/api/config", (req, res) => {
   const data = req.body || {};
   if (Array.isArray(data.questions) && data.questions.length > 0) {
     state.cfg = {
-      title: String(data.title || "Weekly Test").trim() || "Weekly Test",
+      title: String(data.title || "Sunday Assessment (Class 1 to 10)").trim() || "Sunday Assessment (Class 1 to 10)",
       chapters: String(data.chapters || "Chapter 1").trim() || "Chapter 1",
       minutes: Math.max(1, Number(data.minutes || 5)),
       target_count: Math.max(1, Number(data.target_count || data.questions.length)),
