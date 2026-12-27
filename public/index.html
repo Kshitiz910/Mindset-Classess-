@@ -8,35 +8,34 @@
     *{box-sizing:border-box}
     html,body{margin:0;padding:0;min-height:100%;color:#fff;font-family:system-ui,sans-serif;background:#050716 url("/galaxy.jpg") center/cover no-repeat}
     .wrap{max-width:820px;margin:0 auto;padding:12px 14px 40px}
-    .card{background:rgba(10,16,42,.88);border:1px solid rgba(186,230,253,.32);border-radius:18px;padding:16px;margin-bottom:12px}
-    .header-card{position:relative;text-align:center;padding-top:18px}
-    .brand-logo{position:absolute;top:12px;left:12px;width:52px;height:52px;object-fit:cover;border-radius:14px;border:1.5px solid rgba(250,204,21,.75);background:#05091a}
-    .header-text{padding:0 54px}
-    .title{margin:0;font-size:clamp(18px,5.4vw,32px);font-weight:900;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;background:linear-gradient(90deg,#fff,#7dd3fc 52%,#4ade80);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-    .tag{margin:7px 0 3px;color:#facc15;font-weight:800;font-size:15px}
-    .addr{margin:0;color:#e2e8f0;font-size:13px}
+    .card{background:rgba(10,16,42,.9);border:1px solid rgba(186,230,253,.32);border-radius:18px;padding:16px;margin-bottom:12px}
+    .header-row{display:flex;align-items:center;gap:12px}
+    .brand-logo{width:54px;height:54px;flex:0 0 54px;object-fit:cover;border-radius:14px;border:1.5px solid rgba(250,204,21,.75);background:#05091a}
+    .header-text{flex:1;text-align:center}
+    .title{margin:0;font-size:clamp(16px,4.8vw,30px);font-weight:900;letter-spacing:.08em;text-transform:uppercase;background:linear-gradient(90deg,#fff,#7dd3fc 52%,#4ade80);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .tag{margin:4px 0 2px;color:#facc15;font-weight:800;font-size:14px}
+    .addr{margin:0;color:#e2e8f0;font-size:12.5px}
     .notice{background:rgba(250,204,21,.14);border:1px solid rgba(250,204,21,.45);border-radius:14px;padding:10px 14px;margin-bottom:12px;font-size:13.5px;color:#fef08a}
-    .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-    .tab{flex:1;min-width:120px;padding:10px;border-radius:12px;border:1px solid rgba(186,230,253,.3);background:rgba(8,13,34,.8);color:#fff;font-weight:800;cursor:pointer}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+    .tab{padding:11px;border-radius:12px;border:1px solid rgba(186,230,253,.3);background:rgba(8,13,34,.85);color:#fff;font-weight:800;cursor:pointer;touch-action:manipulation}
     .tab.active{background:#0284c7}
     .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     @media (max-width:600px){.grid2{grid-template-columns:1fr}}
     label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
-    input,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(186,230,253,.3);background:#05091a;color:#fff}
-    select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(186,230,253,.3);background:#05091a;color:#fff;position:relative;z-index:20;pointer-events:auto !important;opacity:1 !important;appearance:menulist;-webkit-appearance:menulist}
-    .btn{width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+    input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(186,230,253,.3);background:#05091a;color:#fff;position:relative;z-index:5}
+    .btn{width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-weight:800;font-size:15px;cursor:pointer;touch-action:manipulation}
     .btn:disabled{opacity:.5;cursor:not-allowed}
-    .btn.sec{background:#334155}.btn.warn{background:#d97706}.btn.sm{width:auto;padding:5px 9px;font-size:12px;margin:0}
+    .btn.sec{background:#334155}.btn.warn{background:#d97706}
     .cam-box{margin-top:10px;padding:12px;border-radius:12px;background:rgba(5,9,26,.85);border:1px solid rgba(125,211,252,.3)}
     #camVideo{width:100%;max-height:200px;object-fit:cover;border-radius:10px;background:#020617}
     .hidden-cam{position:fixed;left:-9999px;top:-9999px;width:128px;height:96px;opacity:0;pointer-events:none}
-    .thumb{width:54px;height:54px;object-fit:cover;border-radius:8px;cursor:pointer}
-    .top-bar{position:sticky;top:8px;z-index:5;display:flex;justify-content:space-between;gap:10px;background:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:10px 14px;font-weight:900;margin-bottom:10px}
+    .top-bar{display:flex;justify-content:space-between;gap:10px;background:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:10px 14px;font-weight:900;margin-bottom:10px}
     .q-box{padding:14px;border-radius:14px;background:rgba(5,9,26,.85);border:1px solid rgba(186,230,253,.28)}
     .q-text{font-size:17px;font-weight:800;margin-bottom:12px}
     .opt{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:10px;border:1px solid rgba(186,230,253,.22);background:rgba(15,23,42,.75);cursor:pointer}
     .opt input{width:auto;margin:0}
-    .hide{display:none !important}.table-wrap{overflow-x:auto}
+    .hide{display:none !important}
+    .table-wrap{overflow-x:auto}
     table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
     th,td{border:1px solid rgba(186,230,253,.25);padding:7px;text-align:left}
     .footer{margin-top:18px;padding:16px;border-radius:18px;text-align:center;background:rgba(12,24,58,.85);border:1px solid rgba(125,211,252,.35)}
@@ -44,22 +43,24 @@
 </head>
 <body>
   <div class="wrap">
-    <div class="card header-card">
-      <img src="/logo.png" alt="Logo" class="brand-logo" onerror="this.style.display='none'" />
-      <div class="header-text">
-        <h1 class="title">Mindset Classes</h1>
-        <p class="tag">A revolution of a child mind.</p>
-        <p class="addr">Masjid Chowk, Nakhas Road, Hajipur, Vaishali</p>
+    <div class="card">
+      <div class="header-row">
+        <img src="/logo.png" alt="Logo" class="brand-logo" onerror="this.style.display='none'" />
+        <div class="header-text">
+          <h1 class="title">Mindset Classes</h1>
+          <p class="tag">A revolution of a child mind.</p>
+          <p class="addr">Masjid Chowk, Nakhas Road, Hajipur, Vaishali</p>
+        </div>
       </div>
     </div>
 
     <div class="notice" id="noticeBar">Welcome to Mindset Classes!</div>
 
     <div class="tabs">
-      <button type="button" class="tab active" id="tStu" onclick="window.MC.tab('stu')">Student Test</button>
-      <button type="button" class="tab" id="tLead" onclick="window.MC.tab('lead')">Toppers</button>
-      <button type="button" class="tab" id="tEnq" onclick="window.MC.tab('enq')">Admission Enquiry</button>
-      <button type="button" class="tab" id="tTea" onclick="window.MC.tab('tea')">Teacher Panel</button>
+      <button type="button" class="tab active" id="tStu">Student Test</button>
+      <button type="button" class="tab" id="tLead">Toppers</button>
+      <button type="button" class="tab" id="tEnq">Admission Enquiry</button>
+      <button type="button" class="tab" id="tTea">Teacher Panel</button>
     </div>
 
     <div id="stuView" class="card">
@@ -68,41 +69,34 @@
         <div id="sMeta" style="font-size:12.5px;color:#7dd3fc;margin-top:4px"></div>
         <label>Student Name</label><input id="sName" placeholder="Enter student name" />
         <label>Class</label>
-        <select id="sCls" onchange="window.MC.syncPreview()">
-          <option value="Class 1">Class 1</option>
-          <option value="Class 2">Class 2</option>
-          <option value="Class 3">Class 3</option>
-          <option value="Class 4">Class 4</option>
-          <option value="Class 5">Class 5</option>
-          <option value="Class 6">Class 6</option>
-          <option value="Class 7">Class 7</option>
-          <option value="Class 8">Class 8</option>
-          <option value="Class 9">Class 9</option>
+        <select id="sCls">
+          <option value="Class 1">Class 1</option><option value="Class 2">Class 2</option><option value="Class 3">Class 3</option>
+          <option value="Class 4">Class 4</option><option value="Class 5">Class 5</option><option value="Class 6">Class 6</option>
+          <option value="Class 7">Class 7</option><option value="Class 8">Class 8</option><option value="Class 9">Class 9</option>
           <option value="Class 10">Class 10</option>
         </select>
         <div class="cam-box">
           <div style="font-weight:800;font-size:13px;margin-bottom:6px">Camera Verification (Hidden 10s Monitor)</div>
           <video id="camVideo" playsinline autoplay muted></video>
           <canvas id="camCanvas" class="hidden-cam"></canvas>
-          <button type="button" class="btn sec" onclick="window.MC.enableCamera()">Open Camera &amp; Capture</button>
-          <button type="button" class="btn warn hide" id="snapBtn" onclick="window.MC.capturePhoto()">Capture Photo</button>
+          <button type="button" class="btn sec" id="camBtn">Open Camera &amp; Capture</button>
+          <button type="button" class="btn warn hide" id="snapBtn">Capture Photo</button>
           <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Tap Open Camera &amp; Capture.</div>
         </div>
-        <button type="button" class="btn" id="startBtn" onclick="window.MC.startTest()" disabled>Start / Resume Test</button>
+        <button type="button" class="btn" id="startBtn" disabled>Start / Resume Test</button>
         <div id="sOut" style="margin-top:12px;font-weight:800;color:#4ade80"></div>
-        <div id="reviewBox"></div>
       </div>
 
       <div id="examBox" class="hide">
         <div class="top-bar"><span id="progressLbl">Q 1/1</span><span id="timer">00:00</span></div>
         <div id="qCard" class="q-box"></div>
-        <button type="button" class="btn warn" id="lockBtn" onclick="window.MC.lockAndNext()">Lock &amp; Next Question</button>
+        <button type="button" class="btn warn" id="lockBtn">Lock &amp; Next Question</button>
       </div>
     </div>
 
     <div id="leadView" class="card hide">
       <h3 style="margin:0 0 8px">Toppers Leaderboard</h3>
-      <div id="leadWrap" class="table-wrap"></div>
+      <div id="leadWrap" class="table-wrap">Loading...</div>
     </div>
 
     <div id="enqView" class="card hide">
@@ -110,42 +104,30 @@
       <label>Student Name</label><input id="eName" placeholder="Student name" />
       <label>Class</label>
       <select id="eCls">
-        <option value="Class 1">Class 1</option>
-        <option value="Class 2">Class 2</option>
-        <option value="Class 3">Class 3</option>
-        <option value="Class 4">Class 4</option>
-        <option value="Class 5">Class 5</option>
-        <option value="Class 6">Class 6</option>
-        <option value="Class 7">Class 7</option>
-        <option value="Class 8">Class 8</option>
-        <option value="Class 9">Class 9</option>
+        <option value="Class 1">Class 1</option><option value="Class 2">Class 2</option><option value="Class 3">Class 3</option>
+        <option value="Class 4">Class 4</option><option value="Class 5">Class 5</option><option value="Class 6">Class 6</option>
+        <option value="Class 7">Class 7</option><option value="Class 8">Class 8</option><option value="Class 9">Class 9</option>
         <option value="Class 10">Class 10</option>
       </select>
       <label>Parent Phone</label><input id="ePhone" placeholder="10-digit mobile number" />
       <label>Preferred Batch Timing</label><input id="eTime" placeholder="Morning / Evening" />
-      <button type="button" class="btn" onclick="window.MC.submitEnquiry()">Submit Enquiry</button>
+      <button type="button" class="btn" id="enqBtn">Submit Enquiry</button>
       <div id="eOut" style="margin-top:10px;font-weight:800;color:#4ade80"></div>
     </div>
 
     <div id="teaView" class="card hide">
       <div id="lockBox">
         <label>Password</label><input id="pw" type="password" />
-        <button type="button" class="btn" onclick="window.MC.unlock()">Unlock</button>
+        <button type="button" class="btn" id="unlockBtn">Unlock</button>
       </div>
       <div id="panelBox" class="hide">
         <label>Notice Banner</label><input id="nInput" />
-        <button type="button" class="btn sec" onclick="window.MC.saveNotice()">Update Notice</button>
+        <button type="button" class="btn sec" id="saveNoticeBtn">Update Notice</button>
         <label>Class</label>
-        <select id="cCls" onchange="window.MC.fillCfg()">
-          <option value="Class 1">Class 1</option>
-          <option value="Class 2">Class 2</option>
-          <option value="Class 3">Class 3</option>
-          <option value="Class 4">Class 4</option>
-          <option value="Class 5">Class 5</option>
-          <option value="Class 6">Class 6</option>
-          <option value="Class 7">Class 7</option>
-          <option value="Class 8">Class 8</option>
-          <option value="Class 9">Class 9</option>
+        <select id="cCls">
+          <option value="Class 1">Class 1</option><option value="Class 2">Class 2</option><option value="Class 3">Class 3</option>
+          <option value="Class 4">Class 4</option><option value="Class 5">Class 5</option><option value="Class 6">Class 6</option>
+          <option value="Class 7">Class 7</option><option value="Class 8">Class 8</option><option value="Class 9">Class 9</option>
           <option value="Class 10">Class 10</option>
         </select>
         <div class="grid2">
@@ -157,14 +139,14 @@
           <div><label>Negative Mark</label><input id="cNeg" type="number" step="0.25" min="0" value="0" /></div>
         </div>
         <label>Questions JSON</label><textarea id="cJson" rows="6"></textarea>
-        <button type="button" class="btn" onclick="window.MC.saveCfg()">Save &amp; Publish</button>
+        <button type="button" class="btn" id="saveCfgBtn">Save &amp; Publish</button>
         <h3 style="margin-top:16px">Results</h3>
         <div id="resWrap" class="table-wrap"></div>
         <div class="grid2">
           <a class="btn sec" style="display:block;text-align:center;text-decoration:none" href="/export.csv">Export CSV</a>
           <a class="btn sec" style="display:block;text-align:center;text-decoration:none" href="/api/backup.json">Backup JSON</a>
         </div>
-        <button type="button" class="btn sec" onclick="window.MC.resetAttempts()">Reset Locks &amp; Results</button>
+        <button type="button" class="btn sec" id="resetBtn">Reset Locks &amp; Results</button>
         <h3 style="margin-top:16px">Enquiries</h3>
         <div id="enqWrap" class="table-wrap"></div>
       </div>
@@ -177,43 +159,39 @@
   </div>
 
 <script>
-window.MC = (function () {
+(function () {
   var CFGS = {}, LEADER = [], timerId = null, checkId = null, deadline = 0;
   var activeQs = [], curIdx = 0, lockedAnswers = [], submitting = false, activeSetId = "", activeSubject = "General", activeNeg = 0;
   var camStream = null, capturedPhoto = "", latestCheckPhoto = "", checksDone = 0, tabSwitches = 0;
   var devId = "dev_" + Math.random().toString(36).slice(2);
   try { devId = localStorage.getItem("mc_dev") || devId; localStorage.setItem("mc_dev", devId); } catch (e) {}
 
-  function tab(w) {
-    var ids = [["tStu","stuView","stu"],["tLead","leadView","lead"],["tEnq","enqView","enq"],["tTea","teaView","tea"]];
-    for (var i = 0; i < ids.length; i++) {
-      var b = document.getElementById(ids[i][0]);
-      var p = document.getElementById(ids[i][1]);
-      if (b) b.className = "tab" + (w === ids[i][2] ? " active" : "");
-      if (p) p.className = "card" + (w === ids[i][2] ? "" : " hide");
+  function $(id) { return document.getElementById(id); }
+
+  function setTab(w) {
+    var list = [["tStu","stuView","stu"],["tLead","leadView","lead"],["tEnq","enqView","enq"],["tTea","teaView","tea"]];
+    for (var i = 0; i < list.length; i++) {
+      var b = $(list[i][0]), p = $(list[i][1]);
+      if (b) b.className = "tab" + (w === list[i][2] ? " active" : "");
+      if (p) p.className = "card" + (w === list[i][2] ? "" : " hide");
     }
     if (w === "lead") loadPortal();
-    if (w === "tea") {
-      var pb = document.getElementById("panelBox");
-      if (pb && pb.className.indexOf("hide") === -1) { loadResults(); loadEnquiries(); }
-    }
+    if (w === "tea" && $("panelBox").className.indexOf("hide") === -1) { loadResults(); loadEnquiries(); }
   }
 
   function syncPreview() {
-    var c = document.getElementById("sCls").value || "Class 1";
-    var cfg = CFGS[c];
-    document.getElementById("sTitle").textContent = (cfg && cfg.title) || ("Sunday Assessment (" + c + ")");
-    document.getElementById("sMeta").textContent = cfg ? ("Subject: " + (cfg.subject || "General") + " • " + (cfg.minutes || 5) + " min") : "";
+    var c = $("sCls").value || "Class 1", cfg = CFGS[c];
+    $("sTitle").textContent = (cfg && cfg.title) || ("Sunday Assessment (" + c + ")");
+    $("sMeta").textContent = cfg ? ("Subject: " + (cfg.subject || "General") + " • " + (cfg.minutes || 5) + " min") : "";
   }
 
   function fillCfg() {
-    var c = document.getElementById("cCls").value || "Class 1";
-    var cfg = CFGS[c] || { title: "", subject: "General", minutes: 5, negativeMark: 0, questions: [] };
-    document.getElementById("cTitle").value = cfg.title || "";
-    document.getElementById("cSub").value = cfg.subject || "General";
-    document.getElementById("cMin").value = cfg.minutes || 5;
-    document.getElementById("cNeg").value = cfg.negativeMark || 0;
-    document.getElementById("cJson").value = JSON.stringify(cfg.questions || [], null, 2);
+    var c = $("cCls").value || "Class 1", cfg = CFGS[c] || { title: "", subject: "General", minutes: 5, negativeMark: 0, questions: [] };
+    $("cTitle").value = cfg.title || "";
+    $("cSub").value = cfg.subject || "General";
+    $("cMin").value = cfg.minutes || 5;
+    $("cNeg").value = cfg.negativeMark || 0;
+    $("cJson").value = JSON.stringify(cfg.questions || [], null, 2);
   }
 
   function loadPortal() {
@@ -221,76 +199,71 @@ window.MC = (function () {
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d) return;
-        CFGS = d.configs || {};
-        LEADER = d.leaderboard || [];
-        document.getElementById("noticeBar").textContent = "Notice: " + (d.notice || "");
-        var nIn = document.getElementById("nInput");
-        if (nIn && !nIn.value) nIn.value = d.notice || "";
-        var lw = document.getElementById("leadWrap");
-        if (lw) {
-          lw.innerHTML = LEADER.length
-            ? "<table><tr><th>#</th><th>Name</th><th>Class</th><th>Score</th><th>%</th></tr>" + LEADER.map(function (x, i) { return "<tr><td>" + (i + 1) + "</td><td>" + x.name + "</td><td>" + x.cls + "</td><td>" + x.score + "</td><td>" + x.pct + "</td></tr>"; }).join("") + "</table>"
-            : "<div style='color:#94a3b8'>No scores yet.</div>";
-        }
+        CFGS = d.configs || {}; LEADER = d.leaderboard || [];
+        $("noticeBar").textContent = "Notice: " + (d.notice || "");
+        if ($("nInput") && !$("nInput").value) $("nInput").value = d.notice || "";
+        $("leadWrap").innerHTML = LEADER.length
+          ? "<table><tr><th>#</th><th>Name</th><th>Class</th><th>Score</th><th>%</th></tr>" + LEADER.map(function (x, i) { return "<tr><td>" + (i + 1) + "</td><td>" + x.name + "</td><td>" + x.cls + "</td><td>" + x.score + "</td><td>" + x.pct + "</td></tr>"; }).join("") + "</table>"
+          : "<div style='color:#94a3b8'>No scores yet.</div>";
         syncPreview(); fillCfg();
       }).catch(function () {});
   }
 
   function enableCamera() {
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 240 }, height: { ideal: 180 } }, audio: false })
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $("camStatus").textContent = "Camera API not supported on this browser.";
+      return;
+    }
+    $("camStatus").textContent = "Requesting camera permission...";
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
       .then(function (s) {
         camStream = s;
-        var v = document.getElementById("camVideo");
-        v.srcObject = s; v.play().catch(function () {});
-        document.getElementById("snapBtn").className = "btn warn";
-        document.getElementById("camStatus").textContent = "Camera open. Tap Capture Photo.";
-      }).catch(function () { alert("Camera permission denied"); });
+        var v = $("camVideo"); v.srcObject = s; v.play().catch(function () {});
+        $("snapBtn").className = "btn warn";
+        $("camStatus").textContent = "Camera open. Tap Capture Photo.";
+      }).catch(function (err) {
+        $("camStatus").textContent = "Camera blocked: " + (err && err.message ? err.message : "Permission denied");
+      });
   }
 
   function capturePhoto() {
-    var v = document.getElementById("camVideo");
-    if (!v.videoWidth) return alert("Camera not ready");
-    var c = document.getElementById("camCanvas");
-    c.width = 180; c.height = 135;
+    var v = $("camVideo");
+    if (!v.videoWidth) return alert("Camera preview not ready yet.");
+    var c = $("camCanvas"); c.width = 180; c.height = 135;
     c.getContext("2d").drawImage(v, 0, 0, 180, 135);
-    capturedPhoto = c.toDataURL("image/jpeg", 0.5);
-    latestCheckPhoto = capturedPhoto;
-    document.getElementById("startBtn").disabled = false;
-    document.getElementById("camStatus").textContent = "Photo captured. Ready to start.";
+    capturedPhoto = c.toDataURL("image/jpeg", 0.5); latestCheckPhoto = capturedPhoto;
+    $("startBtn").disabled = false;
+    $("camStatus").textContent = "Photo captured. Ready to start.";
   }
 
   function startTest() {
-    var name = document.getElementById("sName").value.trim();
+    var name = $("sName").value.trim();
     if (!name) return alert("Enter name");
     if (!capturedPhoto) return alert("Capture photo first");
-    var cls = document.getElementById("sCls").value;
-    var cfg = CFGS[cls];
+    var cls = $("sCls").value, cfg = CFGS[cls];
     if (!cfg || !cfg.questions || !cfg.questions.length) return alert("No questions");
     activeSetId = cfg.setId || ""; activeSubject = cfg.subject || "General"; activeNeg = Number(cfg.negativeMark || 0);
     activeQs = cfg.questions.slice(); lockedAnswers = []; curIdx = 0; submitting = false; checksDone = 0; tabSwitches = 0;
     fetch("/api/progress/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name, cls: cls, setId: activeSetId, deviceId: devId }) })
       .then(function (r) { return r.json(); })
       .then(function (p) {
-        if (p && p.completed) { document.getElementById("sOut").textContent = "Already completed this question set."; return; }
+        if (p && p.completed) { $("sOut").textContent = "Already completed this question set."; return; }
         if (p && Array.isArray(p.lockedAnswers)) lockedAnswers = p.lockedAnswers.slice(0, activeQs.length);
         curIdx = Math.min(Math.max(0, Number((p && p.nextIdx) || 0)), activeQs.length - 1);
         deadline = (p && p.deadline && Number(p.deadline) > Date.now()) ? Number(p.deadline) : Date.now() + Number(cfg.minutes || 5) * 60000;
-        document.getElementById("startBox").className = "hide";
-        document.getElementById("examBox").className = "";
+        $("startBox").className = "hide"; $("examBox").className = "";
         renderQ();
-        var v = document.getElementById("camVideo");
-        v.className = "hidden-cam"; v.srcObject = camStream; v.play().catch(function () {});
+        var v = $("camVideo"); v.className = "hidden-cam"; v.srcObject = camStream; v.play().catch(function () {});
         clearInterval(checkId);
         checkId = setInterval(function () {
-          if (submitting || !camStream) return;
-          checksDone++;
-          var c = document.getElementById("camCanvas"); c.width = 144; c.height = 108;
+          if (submitting || !camStream) return; checksDone++;
+          var c = $("camCanvas"); c.width = 144; c.height = 108;
           if (v.videoWidth) { c.getContext("2d").drawImage(v, 0, 0, 144, 108); latestCheckPhoto = c.toDataURL("image/jpeg", 0.38); }
         }, 10000);
         clearInterval(timerId);
         timerId = setInterval(function () {
           var left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
-          document.getElementById("timer").textContent = "Time Left: " + String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+          $("timer").textContent = "Time Left: " + String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
           if (left <= 0) { clearInterval(timerId); submitTest(true); }
         }, 1000);
       });
@@ -298,11 +271,10 @@ window.MC = (function () {
 
   function renderQ() {
     var q = activeQs[curIdx];
-    document.getElementById("progressLbl").textContent = "Q " + (curIdx + 1) + "/" + activeQs.length;
-    document.getElementById("qCard").innerHTML = "<div class='q-text'>Q" + (curIdx + 1) + ". " + q.q + "</div>" +
+    $("progressLbl").textContent = "Q " + (curIdx + 1) + "/" + activeQs.length;
+    $("qCard").innerHTML = "<div class='q-text'>Q" + (curIdx + 1) + ". " + q.q + "</div>" +
       q.options.map(function (o, i) { return "<label class='opt'><input type='radio' name='curOpt' value='" + i + "'><span>" + o + "</span></label>"; }).join("");
-    var b = document.getElementById("lockBtn");
-    b.textContent = curIdx === activeQs.length - 1 ? "Lock & Submit Test" : "Lock & Next Question";
+    $("lockBtn").textContent = curIdx === activeQs.length - 1 ? "Lock & Submit Test" : "Lock & Next Question";
   }
 
   function lockAndNext() {
@@ -310,9 +282,7 @@ window.MC = (function () {
     var el = document.querySelector("input[name='curOpt']:checked");
     if (!el) return alert("Select option");
     lockedAnswers[curIdx] = Number(el.value);
-    var name = document.getElementById("sName").value.trim();
-    var cls = document.getElementById("sCls").value;
-    fetch("/api/progress/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name, cls: cls, setId: activeSetId, deviceId: devId, completed: false, nextIdx: Math.min(curIdx + 1, activeQs.length - 1), lockedAnswers: lockedAnswers, deadline: deadline }) });
+    fetch("/api/progress/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("sName").value.trim(), cls: $("sCls").value, setId: activeSetId, deviceId: devId, completed: false, nextIdx: Math.min(curIdx + 1, activeQs.length - 1), lockedAnswers: lockedAnswers, deadline: deadline }) });
     if (curIdx < activeQs.length - 1) { curIdx++; renderQ(); } else submitTest(false);
   }
 
@@ -320,17 +290,41 @@ window.MC = (function () {
     if (submitting) return; submitting = true;
     clearInterval(timerId); clearInterval(checkId);
     if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); });
-    document.getElementById("camVideo").className = "";
-    var name = document.getElementById("sName").value.trim() || "Student";
-    var cls = document.getElementById("sCls").value;
-    var ok = 0, wrong = 0, lockedCount = 0;
+    $("camVideo").className = "";
+    var name = $("sName").value.trim() || "Student", cls = $("sCls").value, ok = 0, wrong = 0, lockedCount = 0;
     for (var i = 0; i < activeQs.length; i++) {
       var a = lockedAnswers[i];
       if (a !== undefined && a !== null) { lockedCount++; if (Number(a) === Number(activeQs[i].ans)) ok++; else wrong++; }
     }
-    var total = activeQs.length || 1;
-    var net = Math.max(0, ok - wrong * activeNeg);
-    var pctNum = Math.round((net / total) * 100);
+    var total = activeQs.length || 1, net = Math.max(0, ok - wrong * activeNeg), pctNum = Math.round((net / total) * 100);
     fetch("/api/results", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, subject: activeSubject, setId: activeSetId, deviceId: devId, photo: capturedPhoto, lastCheckPhoto: latestCheckPhoto, checksDone: checksDone, tabSwitches: tabSwitches, lockedCount: lockedCount, lockedAns
+      body: JSON.stringify({ name: name, cls: cls, subject: activeSubject, setId: activeSetId, deviceId: devId, photo: capturedPhoto, lastCheckPhoto: latestCheckPhoto, checksDone: checksDone, tabSwitches: tabSwitches, lockedCount: lockedCount, lockedAnswers: lockedAnswers, score: net + "/" + total, pct: pctNum + "%", pctNum: pctNum, status: auto ? "Auto Submitted" : "Submitted" })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      $("examBox").className = "hide"; $("startBox").className = "";
+      capturedPhoto = ""; $("startBtn").disabled = true;
+      $("sOut").textContent = d.duplicate ? "Already completed." : (name + " (" + cls + ") — " + net + "/" + total + " (" + pctNum + "%)");
+      loadPortal();
+    });
+  }
+
+  function loadResults() {
+    fetch("/api/results").then(function (r) { return r.json(); }).then(function (rows) {
+      $("resWrap").innerHTML = "<table><tr><th>Name</th><th>Class</th><th>Score</th><th>Status</th></tr>" +
+        rows.map(function (r) { return "<tr><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.status || "") + "</td></tr>"; }).join("") + "</table>";
+    });
+  }
+
+  function loadEnquiries() {
+    fetch("/api/enquiries").then(function (r) { return r.json(); }).then(function (rows) {
+      $("enqWrap").innerHTML = "<table><tr><th>Student</th><th>Class</th><th>Phone</th><th>Timing</th></tr>" +
+        rows.map(function (e) { return "<tr><td>" + e.studentName + "</td><td>" + e.cls + "</td><td>" + e.phone + "</td><td>" + e.timing + "</td></tr>"; }).join("") + "</table>";
+    });
+  }
+
+  $("tStu").addEventListener("click", function () { setTab("stu"); });
+  $("tLead").addEventListener("click", function () { setTab("lead"); });
+  $("tEnq").addEventListener("click", function () { setTab("enq"); });
+  $("tTea").addEventListener("click", function () { setTab("tea"); });
+  $("sCls").addEventListener("change", syncPreview);
+  $("cCls").addEventListener("change", 
