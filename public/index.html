@@ -8,7 +8,7 @@
     *{box-sizing:border-box}
     body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background:#050716 url("/galaxy.jpg") center/cover no-repeat}
     .wrap{max-width:760px;margin:0 auto;padding:12px 14px 36px}
-    .card{background:rgba(10,16,42,.9);border:1px solid rgba(186,230,253,.3);border-radius:16px;padding:16px;margin-bottom:12px}
+    .card{background:rgba(10,16,42,.92);border:1px solid rgba(186,230,253,.3);border-radius:16px;padding:16px;margin-bottom:12px}
     .hdr{display:flex;align-items:center;gap:12px}
     .logo{width:52px;height:52px;border-radius:12px;object-fit:cover;border:1px solid #facc15;background:#05091a}
     .hdr-txt{flex:1;text-align:center}
@@ -28,7 +28,7 @@
     .mon{display:flex;justify-content:space-between;gap:8px;background:#080d22;border:1px solid rgba(125,211,252,.3);border-radius:10px;padding:7px 12px;font-size:12px;color:#cbd5e1;margin-bottom:10px}
     .qbox{padding:14px;border-radius:12px;background:#05091a;border:1px solid rgba(186,230,253,.25)}
     .opt{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;border-radius:10px;background:#0f172a;cursor:pointer;border:1px solid transparent}
-    .opt.locked{opacity:.78;cursor:not-allowed;border-color:#38bdf8;pointer-events:none}
+    .opt.locked{opacity:.82;cursor:not-allowed;border-color:#38bdf8;pointer-events:none}
     .opt input{width:auto;margin:0}
     .hide{display:none}
     .hidden-cam{position:fixed;left:-9999px;top:-9999px;width:128px;height:96px;opacity:0;pointer-events:none}
@@ -36,7 +36,7 @@
     th,td{border:1px solid rgba(186,230,253,.25);padding:6px;text-align:left}
     video{width:100%;min-height:140px;max-height:200px;object-fit:cover;border-radius:10px;background:#020617;margin-top:8px}
     .thumb{width:46px;height:46px;object-fit:cover;border-radius:6px;margin-right:4px}
-    .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.9);border:1px solid rgba(186,230,253,.3)}
+    .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.92);border:1px solid rgba(186,230,253,.3)}
   </style>
 </head>
 <body>
@@ -53,9 +53,9 @@
     <div class="notice" id="noticeBar">Welcome to Mindset Classes!</div>
 
     <div class="tabs">
-      <button type="button" class="tab active" id="tStu">Student Test</button>
-      <button type="button" class="tab" id="tLead">Toppers</button>
-      <button type="button" class="tab" id="tTea">Teacher Panel</button>
+      <button type="button" class="tab active" id="tStu" onclick="MC.tab('stu')">Student Test</button>
+      <button type="button" class="tab" id="tLead" onclick="MC.tab('lead')">Toppers</button>
+      <button type="button" class="tab" id="tTea" onclick="MC.tab('tea')">Teacher Panel</button>
     </div>
 
     <div id="stuView" class="card">
@@ -64,7 +64,7 @@
         <label>Student Name</label>
         <input id="sName" placeholder="Enter student name" />
         <label>Class</label>
-        <select id="sCls">
+        <select id="sCls" onchange="MC.sync()">
           <option value="Class 1">Class 1</option><option value="Class 2">Class 2</option><option value="Class 3">Class 3</option>
           <option value="Class 4">Class 4</option><option value="Class 5">Class 5</option><option value="Class 6">Class 6</option>
           <option value="Class 7">Class 7</option><option value="Class 8">Class 8</option><option value="Class 9">Class 9</option>
@@ -72,10 +72,10 @@
         </select>
         <video id="camVideo" playsinline autoplay muted></video>
         <canvas id="camCanvas" class="hidden-cam"></canvas>
-        <button type="button" class="btn sec" id="camBtn">Open Camera</button>
-        <button type="button" class="btn warn hide" id="snapBtn">Capture Photo</button>
+        <button type="button" class="btn sec" id="camBtn" onclick="MC.openCam()">Open Camera</button>
+        <button type="button" class="btn warn hide" id="snapBtn" onclick="MC.snap()">Capture Photo</button>
         <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Open camera &amp; capture photo (or start if blocked).</div>
-        <button type="button" class="btn" id="startBtn">Start / View Locked Test</button>
+        <button type="button" class="btn" id="startBtn" onclick="MC.start()">Start / View Locked Test</button>
         <div id="sOut" style="margin-top:10px;font-weight:800;color:#4ade80"></div>
       </div>
 
@@ -88,8 +88,8 @@
         </div>
         <div id="qCard" class="qbox"></div>
         <div id="lockHint" style="font-size:12px;color:#7dd3fc;margin-top:8px">Tap an option to lock it permanently.</div>
-        <button type="button" class="btn warn" id="lockBtn" disabled>Lock &amp; Next</button>
-        <button type="button" class="btn sec hide" id="exitViewBtn">Back to Start</button>
+        <button type="button" class="btn warn" id="lockBtn" onclick="MC.nextOrSubmit()" disabled>Lock &amp; Next</button>
+        <button type="button" class="btn sec hide" id="exitViewBtn" onclick="MC.exitView()">Back to Start</button>
       </div>
     </div>
 
@@ -101,13 +101,13 @@
     <div id="teaView" class="card hide">
       <div id="lockBox">
         <label>Teacher Password</label><input id="pw" type="password" />
-        <button type="button" class="btn" id="unlockBtn">Unlock</button>
+        <button type="button" class="btn" id="unlockBtn" onclick="MC.unlock()">Unlock</button>
       </div>
       <div id="panelBox" class="hide">
         <label>Notice</label><input id="nInput" />
-        <button type="button" class="btn sec" id="nBtn">Save Notice</button>
+        <button type="button" class="btn sec" id="nBtn" onclick="MC.saveNotice()">Save Notice</button>
         <label>Class</label>
-        <select id="cCls">
+        <select id="cCls" onchange="MC.sync()">
           <option value="Class 1">Class 1</option><option value="Class 2">Class 2</option><option value="Class 3">Class 3</option>
           <option value="Class 4">Class 4</option><option value="Class 5">Class 5</option><option value="Class 6">Class 6</option>
           <option value="Class 7">Class 7</option><option value="Class 8">Class 8</option><option value="Class 9">Class 9</option>
@@ -116,11 +116,11 @@
         <label>Title</label><input id="cTitle" />
         <label>Minutes</label><input id="cMin" type="number" min="1" value="5" />
         <label>Questions JSON</label><textarea id="cJson" rows="6"></textarea>
-        <button type="button" class="btn" id="pubBtn">Publish New Set</button>
+        <button type="button" class="btn" id="pubBtn" onclick="MC.publish()">Publish New Set</button>
         <h3 style="margin-top:16px">Results</h3>
         <div id="resWrap"></div>
         <a class="btn sec" style="display:block;text-align:center;text-decoration:none" href="/export.csv">Export CSV</a>
-        <button type="button" class="btn sec" id="rstBtn">Reset Results &amp; Locks</button>
+        <button type="button" class="btn sec" id="rstBtn" onclick="MC.resetAll()">Reset Results &amp; Locks</button>
       </div>
     </div>
 
@@ -131,7 +131,7 @@
   </div>
 
 <script>
-(function () {
+window.MC = (function () {
   var FALLBACK_QS = [
     { q: "Water boils at which temperature (at sea level)?", options: ["50°C", "100°C", "150°C", "200°C"], ans: 1 },
     { q: "12 × 8 = ?", options: ["84", "92", "96", "108"], ans: 2 },
@@ -143,7 +143,6 @@
   var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false, readOnlySet = false;
   var devId = "dev_" + Math.random().toString(36).slice(2);
   try { devId = localStorage.getItem("mc_dev") || devId; localStorage.setItem("mc_dev", devId); } catch (e) {}
-
   function $(id) { return document.getElementById(id); }
 
   function getCfg(cls) {
@@ -151,47 +150,48 @@
     return { setId: "init_" + cls.replace(/\s+/g, ""), title: "Sunday Assessment (" + cls + ")", minutes: 5, questions: FALLBACK_QS };
   }
 
-  function localSnapKey() {
+  function snapKey() {
     var n = ($("sName").value || "").trim().toLowerCase();
     return "mc_snap_" + setId + "_" + $("sCls").value + "_" + n;
   }
-
-  function saveLocalCompleted(score, pct) {
+  function saveLocal(score, pct) {
     try {
-      var payload = JSON.stringify({ completed: true, lockedAnswers: locked, score: score, pct: pct });
-      localStorage.setItem(localSnapKey(), payload);
-      localStorage.setItem("mc_snap_dev_" + setId + "_" + $("sCls").value + "_" + devId, payload);
+      var p = JSON.stringify({ completed: true, lockedAnswers: locked, score: score, pct: pct });
+      localStorage.setItem(snapKey(), p);
+      localStorage.setItem("mc_snap_dev_" + setId + "_" + $("sCls").value + "_" + devId, p);
     } catch (e) {}
   }
-
-  function loadLocalCompleted() {
+  function loadLocal() {
     try {
-      var raw = localStorage.getItem(localSnapKey()) || localStorage.getItem("mc_snap_dev_" + setId + "_" + $("sCls").value + "_" + devId);
+      var raw = localStorage.getItem(snapKey()) || localStorage.getItem("mc_snap_dev_" + setId + "_" + $("sCls").value + "_" + devId);
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
   }
 
-  function showTab(w) {
-    var pairs = [["tStu", "stuView", "stu"], ["tLead", "leadView", "lead"], ["tTea", "teaView", "tea"]];
-    for (var i = 0; i < pairs.length; i++) {
-      $(pairs[i][0]).className = "tab" + (w === pairs[i][2] ? " active" : "");
-      $(pairs[i][1]).className = "card" + (w === pairs[i][2] ? "" : " hide");
-    }
-    if (w === "lead") loadPortal();
-    if (w === "tea" && $("panelBox").className.indexOf("hide") === -1) loadResults();
-  }
-
-  function syncCfg() {
+  function sync() {
     var c = $("sCls").value || "Class 1", cfg = getCfg(c);
     $("sTitle").textContent = cfg.title || ("Sunday Assessment (" + c + ")");
     var cc = $("cCls").value || "Class 1", ccfg = getCfg(cc);
     $("cTitle").value = ccfg.title || ("Sunday Assessment (" + cc + ")");
     $("cMin").value = ccfg.minutes || 5;
-    $("cJson").value = JSON.stringify(ccfg.questions || [], null, 2);
+    if (!document.activeElement || document.activeElement.id !== "cJson") {
+      $("cJson").value = JSON.stringify(ccfg.questions || [], null, 2);
+    }
+  }
+
+  function tab(w) {
+    $("tStu").className = "tab" + (w === "stu" ? " active" : "");
+    $("tLead").className = "tab" + (w === "lead" ? " active" : "");
+    $("tTea").className = "tab" + (w === "tea" ? " active" : "");
+    $("stuView").className = "card" + (w === "stu" ? "" : " hide");
+    $("leadView").className = "card" + (w === "lead" ? "" : " hide");
+    $("teaView").className = "card" + (w === "tea" ? "" : " hide");
+    if (w === "lead") loadPortal();
+    if (w === "tea" && $("panelBox").className.indexOf("hide") === -1) loadResults();
   }
 
   function loadPortal() {
-    syncCfg();
+    sync();
     fetch("/api/portal?t=" + Date.now(), { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
@@ -203,7 +203,7 @@
         $("leadWrap").innerHTML = lb.length
           ? "<table><tr><th>#</th><th>Name</th><th>Class</th><th>Score</th></tr>" + lb.map(function (x, i) { return "<tr><td>" + (i + 1) + "</td><td>" + x.name + "</td><td>" + x.cls + "</td><td>" + x.score + "</td></tr>"; }).join("") + "</table>"
           : "No results yet.";
-        syncCfg();
+        sync();
       }).catch(function () {});
   }
 
@@ -217,101 +217,7 @@
     } catch (e) { return ""; }
   }
 
-  function applyQuestionLockUI() {
-    var qIdx = idx;
-    var all = document.querySelectorAll("input[name='opt']");
-    for (var j = 0; j < all.length; j++) {
-      var val = Number(all[j].value);
-      all[j].checked = (locked[qIdx] !== undefined && locked[qIdx] !== null && Number(locked[qIdx]) === val);
-      all[j].disabled = true;
-      if (all[j].parentElement) all[j].parentElement.className = "opt locked";
-    }
-    $("lockBtn").disabled = false;
-    $("lockHint").textContent = readOnlySet
-      ? "Yeh set submit ho chuka hai — aap dobara answer nahi de sakte."
-      : "Answer lock ho gaya! Ab change nahi ho sakta.";
-  }
-
-  function renderQ() {
-    var q = qs[idx], qIdx = idx;
-    var alreadyLocked = readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null);
-    $("pLbl").textContent = "Q " + (qIdx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
-    $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (qIdx + 1) + ". " + q.q + "</div>" +
-      q.options.map(function (o, i) {
-        var hasAns = (locked[qIdx] !== undefined && locked[qIdx] !== null);
-        var checked = hasAns && Number(locked[qIdx]) === i ? " checked" : "";
-        var dis = alreadyLocked ? " disabled" : "";
-        var cls = alreadyLocked ? "opt locked" : "opt";
-        return "<label class='" + cls + "'><input type='radio' name='opt' value='" + i + "'" + checked + dis + "><span>" + o + "</span></label>";
-      }).join("");
-
-    if (readOnlySet) {
-      $("lockBtn").disabled = false;
-      $("lockBtn").textContent = qIdx < qs.length - 1 ? "Next Question (Read-Only)" : "Done (Read-Only)";
-      $("lockHint").textContent = "Yeh set submit ho chuka hai — aap dobara answer nahi de sakte.";
-      $("exitViewBtn").className = "btn sec";
-      return;
-    }
-
-    $("exitViewBtn").className = "btn sec hide";
-    $("lockBtn").disabled = !alreadyLocked;
-    $("lockBtn").textContent = qIdx === qs.length - 1 ? "Lock & Submit" : "Lock & Next";
-    $("lockHint").textContent = alreadyLocked ? "Answer lock ho gaya! Ab change nahi ho sakta." : "Ek option tap karte hi lock ho jayega.";
-
-    if (!alreadyLocked) {
-      var inputs = document.querySelectorAll("input[name='opt']");
-      for (var k = 0; k < inputs.length; k++) {
-        inputs[k].addEventListener("change", function (ev) {
-          if (readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null)) {
-            ev.preventDefault();
-            applyQuestionLockUI();
-            return;
-          }
-          locked[qIdx] = Number(ev.target.value);
-          applyQuestionLockUI();
-          var next = Math.min(qIdx + 1, qs.length - 1);
-          fetch("/api/progress/save", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: $("sName").value.trim(), cls: $("sCls").value, setId: setId, deviceId: devId, completed: false, nextIdx: next, lockedAnswers: locked, deadline: deadline })
-          }).catch(function () {});
-        }, { once: true });
-      }
-    }
-  }
-
-  function finish(auto) {
-    done = true; clearInterval(timer); clearInterval(monTimer);
-    if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
-    $("camVideo").className = "";
-    var name = $("sName").value.trim() || "Student", cls = $("sCls").value, ok = 0, cnt = 0;
-    for (var i = 0; i < qs.length; i++) {
-      if (locked[i] !== undefined && locked[i] !== null) { cnt++; if (Number(locked[i]) === Number(qs[i].ans)) ok++; }
-    }
-    var tot = qs.length || 1, pct = Math.round((ok / tot) * 100);
-    var scoreStr = ok + "/" + tot, pctStr = pct + "%";
-    fetch("/api/results", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photo: startPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
-    }).then(function (r) { return r.json(); }).then(function (d) {
-      saveLocalCompleted(scoreStr, pctStr);
-      $("examBox").className = "hide"; $("startBox").className = "";
-      startPhoto = "";
-      $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + ").") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
-      loadPortal();
-    }).catch(function () {
-      saveLocalCompleted(scoreStr, pctStr);
-      $("examBox").className = "hide"; $("startBox").className = "";
-      $("sOut").textContent = name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")";
-    });
-  }
-
-  $("tStu").onclick = function () { showTab("stu"); };
-  $("tLead").onclick = function () { showTab("lead"); };
-  $("tTea").onclick = function () { showTab("tea"); };
-  $("sCls").onchange = syncCfg;
-  $("cCls").onchange = syncCfg;
-
-  $("camBtn").onclick = function () {
+  function openCam() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       $("camStatus").textContent = "Camera unsupported — Start dabakar test shuru kar sakte hain.";
       return;
@@ -328,49 +234,133 @@
       }).catch(function (err) {
         $("camStatus").textContent = "Camera blocked (" + (err && err.message ? err.message : "permission") + ") — Start dabakar test open kar sakte hain.";
       });
-  };
+  }
 
-  $("snapBtn").onclick = function () {
+  function snap() {
     var shot = snapFrame(180, 135, 0.5);
     if (!shot) return alert("Camera preview not ready yet.");
     startPhoto = shot; lastPhoto = shot;
     $("camStatus").textContent = "Photo captured. Ready to start.";
-  };
+  }
 
-  $("startBtn").onclick = function () {
-    var name = $("sName").value.trim() || "Student", cls = $("sCls").value, cfg = getCfg(cls);
-    setId = cfg.setId; qs = cfg.questions; done = false; snaps = 0; tabs = 0;
-    $("snapLbl").textContent = "Snaps: 0"; $("tabLbl").textContent = "Tabs: 0";
+  function lockOpt(qIdx, val) {
+    if (readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null)) return;
+    locked[qIdx] = Number(val);
+    renderQ();
+    fetch("/api/progress/save", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("sName").value.trim(), cls: $("sCls").value, setId: setId, deviceId: devId, completed: false, nextIdx: Math.min(qIdx + 1, qs.length - 1), lockedAnswers: locked, deadline: deadline })
+    }).catch(function () {});
+  }
 
-    function enterExam(p) {
-      var loc = loadLocalCompleted();
-      if ((p && p.completed) || (loc && loc.completed)) {
-        readOnlySet = true;
-        locked = (p && Array.isArray(p.lockedAnswers) && p.lockedAnswers.length) ? p.lockedAnswers : ((loc && loc.lockedAnswers) || []);
-        idx = 0;
-        clearInterval(timer); clearInterval(monTimer);
-        if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
-        $("tLbl").textContent = "LOCKED";
-        $("startBox").className = "hide"; $("examBox").className = "";
-        renderQ();
-        return;
-      }
-      readOnlySet = false;
-      locked = (p && Array.isArray(p.lockedAnswers)) ? p.lockedAnswers : [];
-      idx = Math.min(Math.max(0, Number((p && p.nextIdx) || 0)), qs.length - 1);
-      deadline = (p && p.deadline && p.deadline > Date.now()) ? p.deadline : Date.now() + Number(cfg.minutes || 5) * 60000;
+  function renderQ() {
+    var q = qs[idx], qIdx = idx;
+    var alreadyLocked = readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null);
+    $("pLbl").textContent = "Q " + (qIdx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
+    $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (qIdx + 1) + ". " + q.q + "</div>" +
+      q.options.map(function (o, i) {
+        var checked = (locked[qIdx] !== undefined && locked[qIdx] !== null && Number(locked[qIdx]) === i) ? " checked" : "";
+        var dis = alreadyLocked ? " disabled" : "";
+        var cls = alreadyLocked ? "opt locked" : "opt";
+        var hnd = alreadyLocked ? "" : " onclick=\"MC.lockOpt(" + qIdx + "," + i + ")\"";
+        return "<label class='" + cls + "'" + hnd + "><input type='radio' name='opt' value='" + i + "'" + checked + dis + "><span>" + o + "</span></label>";
+      }).join("");
+    if (readOnlySet) {
+      $("lockBtn").disabled = false;
+      $("lockBtn").textContent = qIdx < qs.length - 1 ? "Next Question (Read-Only)" : "Done (Read-Only)";
+      $("lockHint").textContent = "Yeh set submit ho chuka hai — aap dobara answer nahi de sakte.";
+      $("exitViewBtn").className = "btn sec";
+      return;
+    }
+    $("exitViewBtn").className = "btn sec hide";
+    $("lockBtn").disabled = !alreadyLocked;
+    $("lockBtn").textContent = qIdx === qs.length - 1 ? "Lock & Submit" : "Lock & Next";
+    $("lockHint").textContent = alreadyLocked ? "Answer lock ho gaya! Ab change nahi ho sakta." : "Ek option tap karte hi lock ho jayega.";
+  }
+
+  function enterExam(p, cfg) {
+    var loc = loadLocal();
+    if ((p && p.completed) || (loc && loc.completed)) {
+      readOnlySet = true;
+      locked = (p && Array.isArray(p.lockedAnswers) && p.lockedAnswers.length) ? p.lockedAnswers : ((loc && loc.lockedAnswers) || []);
+      idx = 0;
+      clearInterval(timer); clearInterval(monTimer);
+      if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
+      $("tLbl").textContent = "LOCKED";
       $("startBox").className = "hide"; $("examBox").className = "";
       renderQ();
-      $("camVideo").className = "hidden-cam";
-      clearInterval(monTimer);
-      monTimer = setInterval(function () {
-        if (done || !stream) return;
-        snaps++;
-        var shot = snapFrame(144, 108, 0.38);
-        if (shot) lastPhoto = shot;
-        $("snapLbl").textContent = "Snaps: " + snaps;
-      }, 10000);
-      clearInterval(timer);
-      timer = setInterval(function () {
-        var left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
-        $("tLbl").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0
+      return;
+    }
+    readOnlySet = false;
+    locked = (p && Array.isArray(p.lockedAnswers)) ? p.lockedAnswers : [];
+    idx = Math.min(Math.max(0, Number((p && p.nextIdx) || 0)), qs.length - 1);
+    deadline = (p && p.deadline && p.deadline > Date.now()) ? p.deadline : Date.now() + Number(cfg.minutes || 5) * 60000;
+    $("startBox").className = "hide"; $("examBox").className = "";
+    renderQ();
+    $("camVideo").className = "hidden-cam";
+    clearInterval(monTimer);
+    monTimer = setInterval(function () {
+      if (done || !stream) return;
+      snaps++;
+      var shot = snapFrame(144, 108, 0.38);
+      if (shot) lastPhoto = shot;
+      $("snapLbl").textContent = "Snaps: " + snaps;
+    }, 10000);
+    clearInterval(timer);
+    timer = setInterval(function () {
+      var left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
+      $("tLbl").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+      if (left <= 0) finish(true);
+    }, 1000);
+  }
+
+  function start() {
+    var name = ($("sName").value || "").trim() || "Student";
+    var cls = $("sCls").value || "Class 1";
+    var cfg = getCfg(cls);
+    setId = cfg.setId; qs = cfg.questions; done = false; snaps = 0; tabs = 0;
+    $("snapLbl").textContent = "Snaps: 0"; $("tabLbl").textContent = "Tabs: 0";
+    fetch("/api/progress/get", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (p) { enterExam(p, cfg); })
+      .catch(function () { enterExam(null, cfg); });
+  }
+
+  function finish(auto) {
+    done = true; clearInterval(timer); clearInterval(monTimer);
+    if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
+    $("camVideo").className = "";
+    var name = ($("sName").value || "").trim() || "Student", cls = $("sCls").value, ok = 0, cnt = 0;
+    for (var i = 0; i < qs.length; i++) {
+      if (locked[i] !== undefined && locked[i] !== null) { cnt++; if (Number(locked[i]) === Number(qs[i].ans)) ok++; }
+    }
+    var tot = qs.length || 1, pct = Math.round((ok / tot) * 100);
+    var scoreStr = ok + "/" + tot, pctStr = pct + "%";
+    fetch("/api/results", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: devId, photo: startPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      saveLocal(scoreStr, pctStr);
+      $("examBox").className = "hide"; $("startBox").className = "";
+      startPhoto = "";
+      $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + ").") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
+      loadPortal();
+    }).catch(function () {
+      saveLocal(scoreStr, pctStr);
+      $("examBox").className = "hide"; $("startBox").className = "";
+      $("sOut").textContent = name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")";
+    });
+  }
+
+  function nextOrSubmit() {
+    if (done) return;
+    if (readOnlySet) {
+      if (idx < qs.length - 1) { idx++; renderQ(); }
+      else { $("examBox").className = "hide"; $("startBox").className = ""; $("sOut").textContent = "Set locked hai — naya answer nahi de sakte."; }
+      return;
+    }
+    if (locked[idx] === undefined || locked[idx] === null) return alert("Pehle option select karo");
+    if (idx < qs.length 
