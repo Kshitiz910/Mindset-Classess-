@@ -16,9 +16,17 @@ DEMO_MCQS = [
     {"q": "Plants release which gas during photosynthesis?", "options": ["Carbon Dioxide", "Nitrogen", "Oxygen", "Hydrogen"], "ans": 2},
 ]
 
-@st.cache_data
+st.set_page_config(
+    page_title="Mindset Classes — A revolution of a child mind.",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+
+@st.cache_data(show_spinner=False)
 def get_galaxy_base64(path_str: str, mtime: float) -> str:
     return base64.b64encode(Path(path_str).read_bytes()).decode("ascii")
+
 
 galaxy_path = Path(__file__).parent / "galaxy.jpg"
 bg_css = "background-color: #050716;"
@@ -26,7 +34,7 @@ if galaxy_path.exists():
     b64 = get_galaxy_base64(str(galaxy_path), galaxy_path.stat().st_mtime)
     bg_css = f"""
         background-image:
-          linear-gradient(180deg, rgba(5, 8, 24, 0.46), rgba(5, 8, 24, 0.60)),
+          linear-gradient(180deg, rgba(5, 8, 24, 0.42), rgba(5, 8, 24, 0.58)),
           url("data:image/jpeg;base64,{b64}");
         background-size: cover;
         background-position: center;
@@ -35,33 +43,54 @@ if galaxy_path.exists():
 st.markdown(
     f"""
     <style>
-      .stApp {{ {bg_css} color: #ffffff; }}
-      .block-container {{ max-width: 780px; padding-top: 1.2rem; padding-bottom: 3rem; }}
+      header[data-testid="stHeader"],
+      div[data-testid="stToolbar"],
+      div[data-testid="stDecoration"],
+      #MainMenu {{
+        display: none !important;
+        height: 0 !important;
+      }}
+      .stApp {{
+        {bg_css}
+        color: #ffffff;
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+      }}
+      .block-container {{
+        max-width: 780px;
+        padding-top: 0.7rem !important;
+        padding-bottom: 2rem;
+      }}
       .mc-header {{
-        background: rgba(12, 18, 46, 0.46);
+        background: rgba(12, 18, 46, 0.62);
         border: 1px solid rgba(186, 230, 253, 0.35);
-        border-radius: 20px;
-        padding: 18px 20px;
-        margin-bottom: 14px;
-        backdrop-filter: blur(4px);
+        border-radius: 18px;
+        padding: 14px 16px;
+        margin-bottom: 12px;
+        overflow: hidden;
       }}
       .mc-title {{
-        margin: 0; font-size: 32px; font-weight: 900; text-transform: uppercase;
+        margin: 0;
+        font-size: clamp(19px, 5.8vw, 34px);
+        line-height: 1.1;
+        font-weight: 900;
+        text-transform: uppercase;
+        white-space: nowrap;
         background: linear-gradient(90deg, #ffffff, #7dd3fc 45%, #e9d5ff 80%, #4ade80);
-        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
       }}
-      .mc-tag {{ margin: 4px 0 2px; color: #facc15; font-weight: 800; font-size: 16px; }}
-      .mc-addr {{ margin: 0; color: #e2e8f0; font-size: 13.5px; }}
+      .mc-tag {{ margin: 5px 0 2px; color: #facc15; font-weight: 800; font-size: 15px; }}
+      .mc-addr {{ margin: 0; color: #e2e8f0; font-size: 13px; }}
       .mc-card {{
-        background: rgba(8, 13, 34, 0.46);
+        background: rgba(8, 13, 34, 0.62);
         border: 1px solid rgba(186, 230, 253, 0.32);
         border-radius: 18px;
-        padding: 18px;
-        margin-bottom: 14px;
-        backdrop-filter: blur(4px);
+        padding: 16px;
+        margin-bottom: 12px;
       }}
       .mc-stat {{
-        background: rgba(5, 9, 26, 0.56);
+        background: rgba(5, 9, 26, 0.68);
         border: 1px solid rgba(186, 230, 253, 0.28);
         border-radius: 14px;
         padding: 12px 14px;
@@ -76,7 +105,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Session state init
 if "test_cfg" not in st.session_state:
     st.session_state.test_cfg = {
         "title": "Weekly Test (Class 1 to 10)",
@@ -100,7 +128,6 @@ if "student_meta" not in st.session_state:
 if "last_result" not in st.session_state:
     st.session_state.last_result = None
 
-# Header
 st.markdown(
     """
     <div class="mc-header">
@@ -112,7 +139,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Mode switch (works reliably on mobile & desktop)
 selected_tab = st.radio(
     "Mode",
     ["Student Test", "Teacher Panel"],
@@ -125,13 +151,14 @@ st.session_state.active_tab = selected_tab
 cfg = st.session_state.test_cfg
 active_qs = cfg["questions"][: max(1, int(cfg["target_count"]))]
 
+
 def finalize_test(answers_map, status_text):
     total = len(active_qs) or 1
-    correct = 0
-    for i, item in enumerate(active_qs):
-        picked = answers_map.get(i)
-        if picked is not None and picked == item["options"][item["ans"]]:
-            correct += 1
+    correct = sum(
+        1
+        for i, item in enumerate(active_qs)
+        if answers_map.get(i) is not None and answers_map.get(i) == item["options"][item["ans"]]
+    )
     pct = round((correct / total) * 100)
     total_sec = max(1, int(cfg["minutes"])) * 60
     left_sec = max(0, int(st.session_state.test_deadline - time.time()))
@@ -151,6 +178,7 @@ def finalize_test(answers_map, status_text):
     st.session_state.last_result = row
     st.session_state.test_started = False
 
+
 if selected_tab == "Student Test":
     st.markdown(f'<div class="mc-card"><h3 style="margin:0 0 10px;">{cfg["title"]}</h3>', unsafe_allow_html=True)
     c1, c2 = st.columns(2)
@@ -168,14 +196,14 @@ if selected_tab == "Student Test":
 
     if not st.session_state.test_started:
         with st.form("start_form"):
-            s_name = st.text_input("Student Name", value=st.session_state.student_meta["name"], placeholder="Enter student name")
-            s_cls = st.selectbox(
-                "Class",
-                [f"Class {i}" for i in range(1, 11)],
-                index=[f"Class {i}" for i in range(1, 11)].index(st.session_state.student_meta["cls"]),
+            s_name = st.text_input(
+                "Student Name",
+                value=st.session_state.student_meta["name"],
+                placeholder="Enter student name",
             )
-            start_clicked = st.form_submit_button("Start Test")
-            if start_clicked:
+            classes = [f"Class {i}" for i in range(1, 11)]
+            s_cls = st.selectbox("Class", classes, index=classes.index(st.session_state.student_meta["cls"]))
+            if st.form_submit_button("Start Test"):
                 if not s_name.strip():
                     st.error("Please enter student name first.")
                 else:
@@ -187,10 +215,12 @@ if selected_tab == "Student Test":
 
         if st.session_state.last_result:
             r = st.session_state.last_result
-            st.success(f"Result: {r['name']} ({r['cls']}) — Score: {r['score']} ({r['pct']}) — Time: {r['used']} — {r['status']}")
+            st.success(
+                f"Result: {r['name']} ({r['cls']}) — Score: {r['score']} ({r['pct']}) — Time: {r['used']} — {r['status']}"
+            )
     else:
         left_sec = max(0, int(st.session_state.test_deadline - time.time()))
-        st.info(f"Time Remaining: {left_sec // 60:02d}:{left_sec % 60:02d} (Time Limit: {cfg['minutes']} min)")
+        st.info(f"Time Limit: {cfg['minutes']} min | Approx Remaining at Submit: {left_sec // 60:02d}:{left_sec % 60:02d}")
 
         with st.form("mcq_form"):
             answers = {}
@@ -202,8 +232,7 @@ if selected_tab == "Student Test":
                     key=f"q_ans_{idx}",
                     label_visibility="collapsed",
                 )
-            submitted = st.form_submit_button("Submit Test")
-            if submitted:
+            if st.form_submit_button("Submit Test"):
                 status = "Time Over - Auto Submitted" if left_sec <= 0 else "Submitted"
                 finalize_test(answers, status)
                 st.rerun()
@@ -232,16 +261,16 @@ else:
             c1, c2 = st.columns(2)
             with c1:
                 title = st.text_input("Test Title", value=cfg["title"])
-                target_count = st.number_input("Total Questions", min_value=1, max_value=200, value=int(cfg["target_count"]))
+                target_count = st.number_input(
+                    "Total Questions", min_value=1, max_value=200, value=int(cfg["target_count"])
+                )
             with c2:
-                minutes = st.number_input("Time Limit (Minutes)", min_value=1, max_value=240, value=int(cfg["minutes"]))
+                minutes = st.number_input(
+                    "Time Limit (Minutes)", min_value=1, max_value=240, value=int(cfg["minutes"])
+                )
                 chapters = st.text_input("Chapters", value=cfg["chapters"])
 
-            q_json = st.text_area(
-                "Questions JSON",
-                value=json.dumps(cfg["questions"], indent=2),
-                height=240,
-            )
+            q_json = st.text_area("Questions JSON", value=json.dumps(cfg["questions"], indent=2), height=220)
 
             if st.form_submit_button("Save & Publish"):
                 try:
@@ -262,7 +291,7 @@ else:
 
         st.markdown("### Student Results")
         if st.session_state.results:
-            st.dataframe(st.session_state.results, use_container_width=True)
+            st.table(st.session_state.results)
             buf = io.StringIO()
             writer = csv.DictWriter(buf, fieldnames=["name", "cls", "chapters", "score", "pct", "used", "status"])
             writer.writeheader()
@@ -273,3 +302,4 @@ else:
                 st.rerun()
         else:
             st.info("No results yet.")
+            
