@@ -6,9 +6,9 @@
   <title>Mindset Classes</title>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background:#050716 url("/galaxy.jpg") center/cover no-repeat}
+    body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background-color:#050716;background-image:linear-gradient(rgba(5,7,22,.45),rgba(5,7,22,.62)),url("/galaxy.jpg"),url("./galaxy.jpg"),url("/bg.jpg"),url("/background.jpg");background-position:center,center,center,center,center;background-size:cover,cover,cover,cover,cover;background-repeat:no-repeat,no-repeat,no-repeat,no-repeat,no-repeat;background-attachment:fixed}
     .wrap{max-width:800px;margin:0 auto;padding:12px 14px 36px}
-    .card{background:rgba(10,16,42,.92);border:1px solid rgba(186,230,253,.3);border-radius:16px;padding:16px;margin-bottom:12px}
+    .card{background:rgba(10,16,42,.74);border:1px solid rgba(186,230,253,.3);border-radius:16px;padding:16px;margin-bottom:12px}
     .hdr{display:flex;align-items:center;gap:12px}
     .logo{width:52px;height:52px;border-radius:12px;object-fit:cover;border:1px solid #facc15;background:#05091a}
     .hdr-txt{flex:1;text-align:center}
@@ -56,7 +56,7 @@
     .modal-bg{position:fixed;inset:0;background:rgba(2,6,23,.78);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
     .modal-bg.open{display:flex}
     .modal{max-width:420px;width:100%;background:#0a102a;border:1px solid #38bdf8;border-radius:14px;padding:16px}
-    .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.92);border:1px solid rgba(186,230,253,.3)}
+    .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.74);border:1px solid rgba(186,230,253,.3)}
   </style>
 </head>
 <body>
@@ -687,6 +687,27 @@ window.onerror = function (msg, _src, line) {
   pingHealth();
   setTimeout(function(){ pingHealth(); setInterval(pingHealth, 60000); }, Math.floor(Math.random()*6000));
   loadPortal();
+
+  (function ensureBg() {
+    var candidates = ["/galaxy.jpg", "./galaxy.jpg", "/bg.jpg", "/background.jpg", "/galaxy.png", "/bg.png"];
+    var idxBg = 0;
+    function tryNext() {
+      if (idxBg >= candidates.length) return;
+      var u = candidates[idxBg++];
+      var img = new Image();
+      img.onload = function () {
+        document.body.style.backgroundImage =
+          "linear-gradient(rgba(5,7,22,.42),rgba(5,7,22,.58)),url('" + u + "?v=" + Date.now() + "')";
+        document.body.style.backgroundSize = "cover";
+        document.body.style.backgroundPosition = "center";
+        document.body.style.backgroundRepeat = "no-repeat";
+        document.body.style.backgroundAttachment = "fixed";
+      };
+      img.onerror = tryNext;
+      img.src = u;
+    }
+    tryNext();
+  })();
 })();
 </script>
 </body></html>
