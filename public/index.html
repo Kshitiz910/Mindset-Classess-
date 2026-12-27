@@ -4,7 +4,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mindset Classes</title>
-  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
   <style>
     *{box-sizing:border-box}
     html,body{margin:0;padding:0;min-height:100%;color:#fff;font-family:system-ui,sans-serif;background:#050716 url("/galaxy.jpg") center/cover no-repeat}
@@ -56,8 +55,8 @@
       </div>
     </div>
     <div class="tabs">
-      <button class="tab active" id="tStu" onclick="tab('stu')">Student Test</button>
-      <button class="tab" id="tTea" onclick="tab('tea')">Teacher Panel</button>
+      <button type="button" class="tab active" id="tStu" onclick="tab('stu')">Student Test</button>
+      <button type="button" class="tab" id="tTea" onclick="tab('tea')">Teacher Panel</button>
     </div>
     <div id="stuView" class="card">
       <div id="startBox">
@@ -65,32 +64,31 @@
         <label>Student Name</label><input id="sName" placeholder="Enter student name" />
         <label>Class</label><select id="sCls" onchange="syncPreview()"></select>
         <div class="cam-box">
-          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Face Verification (Hidden 10s Monitor)</div>
+          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Camera Verification (Hidden 10s Monitor)</div>
           <video id="camVideo" playsinline autoplay muted></video>
           <canvas id="camCanvas" class="hidden-cam"></canvas>
-          <button type="button" class="btn sec" id="camBtn" onclick="enableCamera()">Open Camera &amp; Verify</button>
-          <button type="button" class="btn warn hide" id="retryBtn" onclick="verifyStartFace(true)">Retry Face Check</button>
-          <button type="button" class="btn sec hide" id="snapFallbackBtn" onclick="captureFallbackPhoto()">Use Snapshot Only (If AI Fails)</button>
-          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Ready. Tap Open Camera &amp; Verify.</div>
+          <button type="button" class="btn sec" id="camBtn" onclick="enableCamera()">Open Camera &amp; Capture</button>
+          <button type="button" class="btn warn hide" id="snapBtn" onclick="capturePhoto()">Capture Photo</button>
+          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Tap Open Camera &amp; Capture.</div>
         </div>
-        <button class="btn" id="startBtn" onclick="startTest()" disabled>Start Test</button>
+        <button type="button" class="btn" id="startBtn" onclick="startTest()" disabled>Start Test</button>
         <div id="sOut" style="margin-top:12px;font-weight:800;color:#4ade80"></div>
       </div>
       <div id="examBox" class="hide">
         <div class="top-bar"><span id="progressLbl">Q 1/1</span><span id="timer">00:00</span></div>
         <div class="stealth-bar">
-          <span><span class="dot" id="bgDot"></span>Hidden Face Monitor (10s)</span>
+          <span><span class="dot" id="bgDot"></span>Hidden Camera Monitor (10s)</span>
           <span id="liveCheckStatus">Active</span>
         </div>
         <div id="qCard" class="q-box"></div>
-        <button class="btn warn" id="lockBtn" onclick="lockAndNext()">Lock &amp; Next Question</button>
-        <div class="note">Test never stops; identity mismatches are logged for teacher review.</div>
+        <button type="button" class="btn warn" id="lockBtn" onclick="lockAndNext()">Lock &amp; Next Question</button>
+        <div class="note">Test never stops; snapshots are saved for teacher review.</div>
       </div>
     </div>
     <div id="teaView" class="card hide">
       <div id="lockBox">
         <label>Password</label><input id="pw" type="password" />
-        <button class="btn" onclick="unlock()">Unlock</button>
+        <button type="button" class="btn" onclick="unlock()">Unlock</button>
       </div>
       <div id="panelBox" class="hide">
         <label>Select Class</label><select id="cCls" onchange="fillCfg()"></select>
@@ -99,7 +97,7 @@
         <label>Plain Text MCQs</label><textarea id="cPlain" rows="5"></textarea>
         <button type="button" class="btn sec" onclick="convertPlainToJson()">Convert Plain Text to JSON</button>
         <label>Questions JSON</label><textarea id="cJson" rows="7"></textarea>
-        <button class="btn" onclick="saveCfg()">Save &amp; Publish</button>
+        <button type="button" class="btn" onclick="saveCfg()">Save &amp; Publish</button>
         <h3 style="margin-top:18px">Results</h3>
         <div id="resWrap" class="table-wrap"></div>
         <a class="btn sec" style="display:block;text-align:center;text-decoration:none" href="/export.csv">Export CSV</a>
@@ -112,207 +110,247 @@
     </footer>
   </div>
 <script>
-const CLASSES=["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
-const MODEL_URL="https://justadudewhohacks.github.io/face-api.js/models";
-let CFGS={},timerId=null,checkId=null,deadline=0,activeQs=[],curIdx=0,lockedAnswers=[],submitting=false;
-let camStream=null,modelsLoaded=false,modelPromise=null,baseDescriptor=null,capturedPhoto="",latestCheckPhoto="",faceAlerts=0,checksDone=0,checkingNow=false,verifyingStart=false,aiFallbackUsed=false;
+const CLASSES = ["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
+let CFGS = {}, timerId = null, checkId = null, deadline = 0, activeQs = [], curIdx = 0, lockedAnswers = [], submitting = false;
+let camStream = null, capturedPhoto = "", latestCheckPhoto = "", checksDone = 0, faceAlerts = 0;
 
-const DEVICE_ID=(()=>{try{let id=localStorage.getItem("mc_device_id");if(!id){id="dev_"+Math.random().toString(36).slice(2)+"_"+Date.now();localStorage.setItem("mc_device_id",id)}return id}catch(e){return"dev_fb"}})();
-function fillSelects(){for(const id of["sCls","cCls"]){const el=document.getElementById(id);if(el)el.innerHTML=CLASSES.map(c=>"<option>"+c+"</option>").join("")}}
-function tab(w){document.getElementById("tStu").classList.toggle("active",w==="stu");document.getElementById("tTea").classList.toggle("active",w==="tea");document.getElementById("stuView").classList.toggle("hide",w!=="stu");document.getElementById("teaView").classList.toggle("hide",w!=="tea")}
-async function loadCfgs(){const r=await fetch("/api/configs");if(!r.ok)throw new Error("cfg http "+r.status);CFGS=await r.json();syncPreview();fillCfg()}
-function syncPreview(){const c=document.getElementById("sCls").value;document.getElementById("sTitle").textContent=(CFGS[c]&&CFGS[c].title)||("Sunday Assessment ("+c+")")}
-function fillCfg(){const c=document.getElementById("cCls").value;const cfg=CFGS[c]||{title:"",minutes:5,questions:[]};document.getElementById("cTitle").value=cfg.title||"";document.getElementById("cMin").value=cfg.minutes||5;document.getElementById("cJson").value=JSON.stringify(cfg.questions||[],null,2)}
-function convertPlainToJson(){const raw=document.getElementById("cPlain").value.trim();if(!raw)return alert("Paste MCQs first");const out=[];for(const b of raw.split(/\n\s*\n/)){const lines=b.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);let q="",ans=0;const options=[];for(const l of lines){if(/^q\s*[:.)-]/i.test(l))q=l.replace(/^q\s*[:.)-]\s*/i,"");else if(/^[a-d]\s*[).:-]/i.test(l))options.push(l.replace(/^[a-d]\s*[).:-]\s*/i,""));else if(/^ans\s*[:=-]/i.test(l)){const v=l.replace(/^ans\s*[:=-]\s*/i,"").toUpperCase();const m={A:0,B:1,C:2,D:3,"0":0,"1":1,"2":2,"3":3};if(v in m)ans=m[v]}}if(q&&options.length>=2)out.push({q,options:options.slice(0,4),ans})}if(!out.length)return alert("Format check karein");document.getElementById("cJson").value=JSON.stringify(out,null,2);alert("Converted "+out.length+" Qs")}
+const DEVICE_ID = (function () {
+  try {
+    let id = localStorage.getItem("mc_device_id");
+    if (!id) { id = "dev_" + Math.random().toString(36).slice(2) + "_" + Date.now(); localStorage.setItem("mc_device_id", id); }
+    return id;
+  } catch (e) { return "dev_fb"; }
+})();
 
-function ensureFaceModels(timeoutMs=6000){
-  if(modelsLoaded)return Promise.resolve(true);
-  if(modelPromise)return modelPromise;
-  modelPromise=Promise.race([
-    (async()=>{
-      for(let i=0;i<20&&!window.faceapi;i++)await new Promise(r=>setTimeout(r,100));
-      if(!window.faceapi)return false;
-      await Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-        faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
-        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-      ]);
-      modelsLoaded=true;
-      return true;
-    })(),
-    new Promise(r=>setTimeout(()=>r(false),timeoutMs))
-  ]).finally(()=>{if(!modelsLoaded)modelPromise=null});
-  return modelPromise;
+function fillSelects() {
+  const opts = CLASSES.map(c => "<option value=\"" + c + "\">" + c + "</option>").join("");
+  const s = document.getElementById("sCls");
+  const c = document.getElementById("cCls");
+  if (s) s.innerHTML = opts;
+  if (c) c.innerHTML = opts;
 }
 
-async function enableCamera(){
-  try{
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return alert("Camera not supported");
-    const t0=performance.now();
-    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:240},height:{ideal:180}},audio:false});
-    const v=document.getElementById("camVideo");
-    v.srcObject=camStream;
-    document.getElementById("retryBtn").classList.remove("hide");
-    document.getElementById("snapFallbackBtn").classList.remove("hide");
-    document.getElementById("camStatus").textContent="Camera open. Checking face...";
-    const runWhenReady=async()=>{
-      await v.play().catch(()=>{});
-      const ok=await ensureFaceModels(6000);
-      if(!ok){
-        document.getElementById("camStatus").textContent="Face AI slow/blocked. Tap Use Snapshot Only or Retry.";
-        return;
+function tab(w) {
+  document.getElementById("tStu").classList.toggle("active", w === "stu");
+  document.getElementById("tTea").classList.toggle("active", w === "tea");
+  document.getElementById("stuView").classList.toggle("hide", w !== "stu");
+  document.getElementById("teaView").classList.toggle("hide", w !== "tea");
+}
+
+async function loadCfgs() {
+  try {
+    const r = await fetch("/api/configs");
+    if (r.ok) CFGS = await r.json();
+  } catch (e) {}
+  syncPreview();
+  fillCfg();
+}
+
+function syncPreview() {
+  const c = document.getElementById("sCls").value || "Class 1";
+  const cfg = CFGS[c];
+  document.getElementById("sTitle").textContent = (cfg && cfg.title) || ("Sunday Assessment (" + c + ")");
+}
+
+function fillCfg() {
+  const c = document.getElementById("cCls").value || "Class 1";
+  const cfg = CFGS[c] || { title: "", minutes: 5, questions: [] };
+  document.getElementById("cTitle").value = cfg.title || "";
+  document.getElementById("cMin").value = cfg.minutes || 5;
+  document.getElementById("cJson").value = JSON.stringify(cfg.questions || [], null, 2);
+}
+
+function convertPlainToJson() {
+  const raw = document.getElementById("cPlain").value.trim();
+  if (!raw) return alert("Paste MCQs first");
+  const blocks = raw.split(/\n\s*\n/);
+  const out = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const lines = blocks[i].split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    let q = "", ans = 0;
+    const options = [];
+    for (let j = 0; j < lines.length; j++) {
+      const l = lines[j];
+      if (/^q\s*[:.)-]/i.test(l)) q = l.replace(/^q\s*[:.)-]\s*/i, "");
+      else if (/^[a-d]\s*[).:-]/i.test(l)) options.push(l.replace(/^[a-d]\s*[).:-]\s*/i, ""));
+      else if (/^ans\s*[:=-]/i.test(l)) {
+        const v = l.replace(/^ans\s*[:=-]\s*/i, "").toUpperCase();
+        const m = { A: 0, B: 1, C: 2, D: 3, "0": 0, "1": 1, "2": 2, "3": 3 };
+        if (v in m) ans = m[v];
       }
-      await verifyStartFace(false,t0);
-    };
-    if(v.readyState>=2)runWhenReady();
-    else v.onloadedmetadata=runWhenReady;
-  }catch(e){
-    document.getElementById("camStatus").textContent="Camera permission denied or unavailable.";
+    }
+    if (q && options.length >= 2) out.push({ q, options: options.slice(0, 4), ans });
+  }
+  if (!out.length) return alert("Format check karein");
+  document.getElementById("cJson").value = JSON.stringify(out, null, 2);
+  alert("Converted " + out.length + " Qs");
+}
+
+async function enableCamera() {
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return alert("Camera not supported");
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 240 }, height: { ideal: 180 } }, audio: false });
+    const v = document.getElementById("camVideo");
+    v.srcObject = camStream;
+    await v.play().catch(() => {});
+    document.getElementById("snapBtn").classList.remove("hide");
+    document.getElementById("camStatus").textContent = "Camera open. Tap Capture Photo.";
+  } catch (e) {
+    document.getElementById("camStatus").textContent = "Camera permission denied or unavailable.";
     alert("Camera permission denied or unavailable");
   }
 }
 
-function snapBase64(video,w=160,h=120,q=.45){
-  const c=document.getElementById("camCanvas");
-  c.width=w;c.height=h;
-  c.getContext("2d").drawImage(video,0,0,w,h);
-  return c.toDataURL("image/jpeg",q);
+function snapBase64(v, w, h, q) {
+  const c = document.getElementById("camCanvas");
+  c.width = w; c.height = h;
+  c.getContext("2d").drawImage(v, 0, 0, w, h);
+  return c.toDataURL("image/jpeg", q);
 }
 
-function captureFallbackPhoto(){
-  const v=document.getElementById("camVideo");
-  if(!v.videoWidth)return alert("Camera preview not ready");
-  capturedPhoto=snapBase64(v,200,150,.5);
-  latestCheckPhoto=capturedPhoto;
-  baseDescriptor=null;
-  aiFallbackUsed=true;
-  document.getElementById("camStatus").textContent="Snapshot captured (AI fallback). Ready to start.";
-  document.getElementById("startBtn").disabled=false;
+function capturePhoto() {
+  const v = document.getElementById("camVideo");
+  if (!v.videoWidth) return alert("Camera preview not ready");
+  capturedPhoto = snapBase64(v, 180, 135, 0.5);
+  latestCheckPhoto = capturedPhoto;
+  document.getElementById("camStatus").textContent = "Photo captured. Ready to start.";
+  document.getElementById("startBtn").disabled = false;
 }
 
-async function detectFastFace(video){
-  if(!modelsLoaded||!window.faceapi||!video.videoWidth||video.readyState<2)return null;
-  const opts=new faceapi.TinyFaceDetectorOptions({inputSize:128,scoreThreshold:.4});
-  return (await faceapi.detectSingleFace(video,opts).withFaceLandmarks(true).withFaceDescriptor())||null;
-}
-
-async function verifyStartFace(showAlert,t0=performance.now()){
-  if(verifyingStart)return;
-  verifyingStart=true;
-  try{
-    const v=document.getElementById("camVideo");
-    if(!v.videoWidth)return showAlert&&alert("Camera not ready");
-    const ok=await ensureFaceModels(6000);
-    if(!ok){
-      document.getElementById("camStatus").textContent="Face AI unavailable. Tap Use Snapshot Only.";
-      return showAlert&&alert("Face AI models could not load");
-    }
-    const det=await detectFastFace(v);
-    if(!det){
-      baseDescriptor=null;capturedPhoto="";aiFallbackUsed=false;
-      document.getElementById("startBtn").disabled=true;
-      document.getElementById("camStatus").textContent="No face found. Keep face close & tap Retry.";
-      return;
-    }
-    baseDescriptor=det.descriptor;
-    aiFallbackUsed=false;
-    capturedPhoto=snapBase64(v,160,120,.45);
-    latestCheckPhoto=capturedPhoto;
-    const ms=Math.max(120,Math.round(performance.now()-t0));
-    document.getElementById("camStatus").textContent="Verified in "+(ms/1000).toFixed(1)+"s. Ready to start.";
-    document.getElementById("startBtn").disabled=false;
-  }finally{verifyingStart=false}
-}
-
-function moveCameraToHiddenMode(){
-  const v=document.getElementById("camVideo");
-  v.classList.add("hidden-cam");
-  v.srcObject=camStream;
-  v.play().catch(()=>{});
-}
-
-function startHiddenFaceMonitor(){
+function startHiddenMonitor() {
   clearInterval(checkId);
-  faceAlerts=0;checksDone=0;checkingNow=false;
-  moveCameraToHiddenMode();
-  const v=document.getElementById("camVideo");
-  const dot=document.getElementById("bgDot");
-  checkId=setInterval(async()=>{
-    if(submitting||checkingNow)return;
-    checkingNow=true;
+  checksDone = 0;
+  faceAlerts = 0;
+  const v = document.getElementById("camVideo");
+  v.classList.add("hidden-cam");
+  v.srcObject = camStream;
+  v.play().catch(() => {});
+  checkId = setInterval(() => {
+    if (submitting || !camStream) return;
     checksDone++;
-    try{
-      latestCheckPhoto=snapBase64(v,144,108,.38);
-      if(!modelsLoaded||!baseDescriptor){
-        document.getElementById("liveCheckStatus").textContent="Snapshot "+checksDone+"x (AI off)";
-        return;
-      }
-      const det=await detectFastFace(v);
-      if(!det){
-        faceAlerts++;dot.classList.add("warn");
-        document.getElementById("liveCheckStatus").textContent="Face missing ("+faceAlerts+" flags)";
-      }else{
-        const dist=faceapi.euclideanDistance(baseDescriptor,det.descriptor);
-        if(dist>0.62){faceAlerts++;dot.classList.add("warn");document.getElementById("liveCheckStatus").textContent="Mismatch ("+faceAlerts+" flags)"}
-        else{dot.classList.remove("warn");document.getElementById("liveCheckStatus").textContent="Matched ("+checksDone+"x, "+faceAlerts+" flags)"}
-      }
-    }catch(e){
-      dot.classList.add("warn");
-      document.getElementById("liveCheckStatus").textContent="Check skipped";
-    }finally{checkingNow=false}
-  },10000);
+    try {
+      if (v.videoWidth) latestCheckPhoto = snapBase64(v, 144, 108, 0.38);
+      document.getElementById("liveCheckStatus").textContent = "Snaps: " + checksDone;
+    } catch (e) {}
+  }, 10000);
 }
 
-function startTest(){
-  const name=document.getElementById("sName").value.trim();
-  if(!name)return alert("Enter name");
-  if(!capturedPhoto)return alert("Verify face or capture snapshot first");
-  const cls=document.getElementById("sCls").value;
-  try{if(localStorage.getItem("mc_done_"+cls+"_"+name.toLowerCase()))return alert("Already attempted")}catch(e){}
-  const cfg=CFGS[cls];
-  if(!cfg||!cfg.questions||!cfg.questions.length)return alert("No questions");
-  activeQs=cfg.questions.slice(0,Number(cfg.target_count||cfg.questions.length));
-  curIdx=0;lockedAnswers=[];submitting=false;
-  document.getElementById("sOut").textContent="";
+function startTest() {
+  const name = document.getElementById("sName").value.trim();
+  if (!name) return alert("Enter name");
+  if (!capturedPhoto) return alert("Capture photo first");
+  const cls = document.getElementById("sCls").value;
+  try { if (localStorage.getItem("mc_done_" + cls + "_" + name.toLowerCase())) return alert("Already attempted"); } catch (e) {}
+  const cfg = CFGS[cls];
+  if (!cfg || !cfg.questions || !cfg.questions.length) return alert("No questions for " + cls);
+  activeQs = cfg.questions.slice(0, Number(cfg.target_count || cfg.questions.length));
+  curIdx = 0; lockedAnswers = []; submitting = false;
+  document.getElementById("sOut").textContent = "";
   document.getElementById("startBox").classList.add("hide");
   document.getElementById("examBox").classList.remove("hide");
   renderQ();
-  startHiddenFaceMonitor();
-  deadline=Date.now()+Number(cfg.minutes||5)*60000;
+  startHiddenMonitor();
+  deadline = Date.now() + Number(cfg.minutes || 5) * 60000;
   clearInterval(timerId);
-  const tick=()=>{const left=Math.max(0,Math.floor((deadline-Date.now())/1000));document.getElementById("timer").textContent="Time Left: "+String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");if(left<=0){clearInterval(timerId);submitTest(true)}};
-  tick();timerId=setInterval(tick,1000);
+  const tick = () => {
+    const left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
+    document.getElementById("timer").textContent = "Time Left: " + String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+    if (left <= 0) { clearInterval(timerId); submitTest(true); }
+  };
+  tick();
+  timerId = setInterval(tick, 1000);
 }
-function renderQ(){const q=activeQs[curIdx];document.getElementById("progressLbl").textContent="Q "+(curIdx+1)+"/"+activeQs.length+" (Locked:"+lockedAnswers.length+")";document.getElementById("qCard").innerHTML="<div class='q-meta'>Locked Step Mode</div><div class='q-text'>Q"+(curIdx+1)+". "+q.q+"</div>"+q.options.map((o,i)=>"<label class='opt'><input type='radio' name='curOpt' value='"+i+"'><span>"+o+"</span></label>").join("");const b=document.getElementById("lockBtn");b.textContent=curIdx===activeQs.length-1?"Lock & Submit Test":"Lock & Next Question";b.className=curIdx===activeQs.length-1?"btn":"btn warn"}
-function lockAndNext(){if(submitting)return;const el=document.querySelector("input[name='curOpt']:checked");if(!el)return alert("Select option");lockedAnswers[curIdx]=Number(el.value);if(curIdx<activeQs.length-1){curIdx++;renderQ()}else submitTest(false)}
 
-async function submitTest(auto){
-  if(submitting)return;
-  submitting=true;
-  clearInterval(timerId);clearInterval(checkId);
-  if(camStream)camStream.getTracks().forEach(t=>t.stop());
+function renderQ() {
+  const q = activeQs[curIdx];
+  document.getElementById("progressLbl").textContent = "Q " + (curIdx + 1) + "/" + activeQs.length + " (Locked: " + lockedAnswers.length + ")";
+  document.getElementById("qCard").innerHTML =
+    "<div class='q-meta'>Locked Step Mode</div><div class='q-text'>Q" + (curIdx + 1) + ". " + q.q + "</div>" +
+    q.options.map((o, i) => "<label class='opt'><input type='radio' name='curOpt' value='" + i + "'><span>" + o + "</span></label>").join("");
+  const b = document.getElementById("lockBtn");
+  b.textContent = curIdx === activeQs.length - 1 ? "Lock & Submit Test" : "Lock & Next Question";
+  b.className = curIdx === activeQs.length - 1 ? "btn" : "btn warn";
+}
+
+function lockAndNext() {
+  if (submitting) return;
+  const el = document.querySelector("input[name='curOpt']:checked");
+  if (!el) return alert("Select option");
+  lockedAnswers[curIdx] = Number(el.value);
+  if (curIdx < activeQs.length - 1) { curIdx++; renderQ(); }
+  else submitTest(false);
+}
+
+async function submitTest(auto) {
+  if (submitting) return;
+  submitting = true;
+  clearInterval(timerId);
+  clearInterval(checkId);
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
   document.getElementById("camVideo").classList.remove("hidden-cam");
 
-  const name=document.getElementById("sName").value.trim()||"Student",cls=document.getElementById("sCls").value;
-  let ok=0;
-  for(let i=0;i<lockedAnswers.length;i++)if(lockedAnswers[i]!==undefined&&Number(lockedAnswers[i])===Number(activeQs[i].ans))ok++;
-  const total=activeQs.length||1;
-  const row={
-    name,cls,deviceId:DEVICE_ID,
-    photo:capturedPhoto,lastCheckPhoto:latestCheckPhoto,
-    faceAlerts,checksDone,
-    score:ok+"/"+total,pct:Math.round(ok/total*100)+"%",
-    status:(auto?"Auto Submitted":"Submitted")+(aiFallbackUsed?" • SnapshotOnly":" • Alerts:"+faceAlerts)
+  const name = document.getElementById("sName").value.trim() || "Student";
+  const cls = document.getElementById("sCls").value;
+  let ok = 0;
+  for (let i = 0; i < lockedAnswers.length; i++) {
+    if (lockedAnswers[i] !== undefined && Number(lockedAnswers[i]) === Number(activeQs[i].ans)) ok++;
+  }
+  const total = activeQs.length || 1;
+  const row = {
+    name, cls, deviceId: DEVICE_ID,
+    photo: capturedPhoto, lastCheckPhoto: latestCheckPhoto,
+    faceAlerts, checksDone,
+    score: ok + "/" + total, pct: Math.round(ok / total * 100) + "%",
+    status: (auto ? "Auto Submitted" : "Submitted") + " • Snaps:" + checksDone
   };
-  const r=await fetch("/api/results",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(row)});
-  const d=await r.json().catch(()=>({}));
+  const r = await fetch("/api/results", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(row) });
+  const d = await r.json().catch(() => ({}));
   document.getElementById("examBox").classList.add("hide");
   document.getElementById("startBox").classList.remove("hide");
-  if(!r.ok||d.duplicate){document.getElementById("sOut").style.color="#f87171";document.getElementById("sOut").textContent="Duplicate attempt blocked.";return}
-  try{localStorage.setItem("mc_done_"+cls+"_"+name.toLowerCase(),"1")}catch(e){}
-  baseDescriptor=null;capturedPhoto="";aiFallbackUsed=false;document.getElementById("startBtn").disabled=true;
-  document.getElementById("sOut").style.color="#4ade80";
-  document.getElementById("sOut").textContent=row.name+" ("+cls+") — "+row.score+" ("+row.pct+") • Alerts: "+faceAlerts;
+  if (!r.ok || d.duplicate) {
+    document.getElementById("sOut").style.color = "#f87171";
+    document.getElementById("sOut").textContent = "Duplicate attempt blocked.";
+    return;
+  }
+  try { localStorage.setItem("mc_done_" + cls + "_" + name.toLowerCase(), "1"); } catch (e) {}
+  capturedPhoto = "";
+  document.getElementById("startBtn").disabled = true;
+  document.getElementById("sOut").style.color = "#4ade80";
+  document.getElementById("sOut").textContent = row.name + " (" + cls + ") — " + row.score + " (" + row.pct + ")";
 }
 
-async function unlock(){const r=await fetch("
+async function unlock() {
+  const r = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: document.getElementById("pw").value.trim() }) });
+  const d = await r.json();
+  if (!d.ok) return alert("Wrong password");
+  document.getElementById("lockBox").classList.add("hide");
+  document.getElementById("panelBox").classList.remove("hide");
+  loadResults();
+}
+
+async function saveCfg() {
+  const cls = document.getElementById("cCls").value;
+  const qs = JSON.parse(document.getElementById("cJson").value);
+  await fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cls, title: document.getElementById("cTitle").value, minutes: Number(document.getElementById("cMin").value || 5), target_count: qs.length, questions: qs }) });
+  alert("Published");
+  loadCfgs();
+}
+
+async function loadResults() {
+  const rows = await (await fetch("/api/results")).json();
+  document.getElementById("resWrap").innerHTML =
+    "<table><tr><th>Start</th><th>Last</th><th>Name</th><th>Class</th><th>Score</th><th>Snaps</th><th>Status</th></tr>" +
+    rows.map(r => "<tr><td>" + (r.photo ? "<img class='thumb' src='" + r.photo + "'/>" : "-") + "</td><td>" + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "'/>" : "-") + "</td><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.checksDone || 0) + "</td><td>" + (r.status || "") + "</td></tr>").join("") +
+    "</table>";
+}
+
+async function resetAttempts() {
+  await fetch("/api/results", { method: "DELETE" });
+  loadResults();
+}
+
+fillSelects();
+loadCfgs();
+</script>
+</body></html>
+
