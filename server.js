@@ -43,9 +43,33 @@ const HTML = `<!doctype html>
     html,body{margin:0;padding:0;min-height:100%;color:#fff;font-family:system-ui,sans-serif;background:#050716 url("/galaxy.jpg") center/cover no-repeat}
     .wrap{max-width:760px;margin:0 auto;padding:12px 14px 36px}
     .card{background:rgba(10,16,42,.78);border:1px solid rgba(186,230,253,.32);border-radius:18px;padding:16px;margin-bottom:12px}
-    .center{text-align:center}
-    .title{margin:0;font-size:clamp(20px,6.2vw,34px);font-weight:900;text-transform:uppercase;white-space:nowrap;color:#7dd3fc}
-    .tag{margin:6px 0 3px;color:#facc15;font-weight:800}
+    .header-card{position:relative;text-align:center;padding-top:18px}
+    .brand-logo{
+      position:absolute;
+      top:12px;
+      left:12px;
+      width:52px;
+      height:52px;
+      object-fit:cover;
+      border-radius:14px;
+      border:1.5px solid rgba(250,204,21,.75);
+      box-shadow:0 6px 18px rgba(0,0,0,.45);
+      background:#05091a;
+    }
+    .header-text{padding:0 54px}
+    .title{
+      margin:0;
+      font-size:clamp(18px,5.4vw,32px);
+      font-weight:900;
+      letter-spacing:0.14em;
+      text-transform:uppercase;
+      white-space:nowrap;
+      line-height:1.15;
+      background:linear-gradient(90deg,#ffffff,#7dd3fc 52%,#4ade80);
+      -webkit-background-clip:text;
+      -webkit-text-fill-color:transparent;
+    }
+    .tag{margin:7px 0 3px;color:#facc15;font-weight:800;font-size:15px}
     .addr{margin:0;color:#e2e8f0;font-size:13px}
     .tabs{display:flex;gap:8px;margin-bottom:12px}
     .tab{flex:1;padding:10px;border-radius:12px;border:1px solid rgba(186,230,253,.3);background:rgba(8,13,34,.75);color:#fff;font-weight:800;cursor:pointer}
@@ -59,14 +83,22 @@ const HTML = `<!doctype html>
     table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
     th,td{border:1px solid rgba(186,230,253,.25);padding:8px;text-align:left}
     .footer{margin-top:18px;padding:16px;border-radius:18px;text-align:center;background:rgba(12,24,58,.82);border:1px solid rgba(125,211,252,.35)}
+    @media (max-width:460px){
+      .brand-logo{width:42px;height:42px;top:10px;left:10px;border-radius:11px}
+      .header-text{padding:0 44px}
+      .title{letter-spacing:0.08em}
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="card center">
-      <h1 class="title">Mindset Classes</h1>
-      <p class="tag">A revolution of a child mind.</p>
-      <p class="addr">Masjid Chowk, Nakhas Road, Hajipur, Vaishali</p>
+    <div class="card header-card">
+      <img src="/logo.png" alt="Mindset Classes Logo" class="brand-logo" onerror="this.style.display='none'" />
+      <div class="header-text">
+        <h1 class="title">Mindset Classes</h1>
+        <p class="tag">A revolution of a child mind.</p>
+        <p class="addr">Masjid Chowk, Nakhas Road, Hajipur, Vaishali</p>
+      </div>
     </div>
     <div class="tabs">
       <button class="tab active" id="tStu" onclick="tab('stu')">Student Test</button>
@@ -203,6 +235,10 @@ app.get("/galaxy.jpg", (_req, res) => {
   const p = path.join(__dirname, "galaxy.jpg");
   return fs.existsSync(p) ? res.sendFile(p) : res.status(404).end();
 });
+app.get("/logo.png", (_req, res) => {
+  const p = path.join(__dirname, "logo.png");
+  return fs.existsSync(p) ? res.sendFile(p) : res.status(404).end();
+});
 app.post("/api/auth", (req, res) => res.json({ ok: String((req.body && req.body.password) || "").trim() === TEACHER_PASS }));
 app.get("/api/configs", (_req, res) => res.json(configs));
 app.post("/api/configs", (req, res) => {
@@ -219,4 +255,3 @@ app.get("/export.csv", (_req, res) => {
   res.type("text/csv").setHeader("Content-Disposition","attachment; filename=results.csv").send(lines.join("\n"));
 });
 app.listen(PORT, "0.0.0.0", () => console.log("Running on " + PORT));
-
