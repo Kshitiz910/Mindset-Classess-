@@ -4,7 +4,7 @@ const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 10000;
-const TEACHER_PASS = "MINDSET CLASSES";
+const TEACHER_PASS = "67126712";
 const CLASSES = [
   "Class 1", "Class 2", "Class 3", "Class 4", "Class 5",
   "Class 6", "Class 7", "Class 8", "Class 9", "Class 10"
@@ -146,7 +146,6 @@ const HTML = `<!doctype html>
 <script>
 const CLASSES = ["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
 let CFGS = {}, timerId = null, deadline = 0, activeQs = [], curIdx = 0, lockedAnswers = [], submitting = false;
-
 function fillSelects(){
   for (const id of ["sCls","cCls"]) {
     const el = document.getElementById(id);
@@ -166,8 +165,7 @@ async function loadCfgs(){
 function syncPreview(){
   const c = document.getElementById("sCls").value;
   const cfg = CFGS[c];
-  const count = cfg && Array.isArray(cfg.questions) ? Math.min(cfg.questions.length, Number(cfg.target_count || cfg.questions.length)) : 0;
-  document.getElementById("sTitle").textContent = ((cfg && cfg.title) || ("Sunday Assessment ("+c+")")) + (count ? " • " + count + " Qs" : "");
+  document.getElementById("sTitle").textContent = (cfg && cfg.title) || ("Sunday Assessment (" + c + ")");
 }
 function fillCfg(){
   const c = document.getElementById("cCls").value;
