@@ -242,16 +242,16 @@ function fillCfg(){
 function convertPlainToJson(){
   const raw = document.getElementById("cPlain").value.trim();
   if (!raw) return alert("Paste plain text MCQs first.");
-  const blocks = raw.split(/\\n\\s*\\n/).map(b => b.trim()).filter(Boolean);
+  const blocks = raw.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
   const out = [];
   for (const block of blocks) {
-    const lines = block.split(/\\r?\\n/).map(l => l.trim()).filter(Boolean);
+    const lines = block.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     let q = ""; const options = []; let ans = 0;
     for (const line of lines) {
-      if (/^q\\s*[:.)-]/i.test(line)) q = line.replace(/^q\\s*[:.)-]\s*/i, "").trim();
-      else if (/^[a-d]\\s*[).:-]/i.test(line)) options.push(line.replace(/^[a-d]\\s*[).:-]\s*/i, "").trim());
-      else if (/^ans\\s*[:=-]/i.test(line)) {
-        const v = line.replace(/^ans\\s*[:=-]\s*/i, "").trim().toUpperCase();
+      if (/^q\s*[:.)-]/i.test(line)) q = line.replace(/^q\s*[:.)-]\s*/i, "").trim();
+      else if (/^[a-d]\s*[).:-]/i.test(line)) options.push(line.replace(/^[a-d]\s*[).:-]\s*/i, "").trim());
+      else if (/^ans\s*[:=-]/i.test(line)) {
+        const v = line.replace(/^ans\s*[:=-]\s*/i, "").trim().toUpperCase();
         const m = { A:0, B:1, C:2, D:3, "0":0, "1":1, "2":2, "3":3 };
         if (v in m) ans = m[v];
       }
@@ -427,4 +427,4 @@ app.get("/logo.png", (_req, res) => {
   const p = path.join(__dirname, "logo.png");
   return fs.existsSync(p) ? res.sendFile(p) : res.status(404).end();
 });
-app.post("/api/auth", (req, res) => res.json({ ok: Stri
+app.post("/api/auth", (req, res) => res.json({ ok: String((req.bod
