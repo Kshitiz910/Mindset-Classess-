@@ -38,7 +38,6 @@ for (const cls of CLASSES) {
 
 let notice = "Welcome to Mindset Classes!";
 const results = [];
-const enquiries = [];
 const progressMap = new Map();
 
 function pKey(setId, cls, name, devId) {
@@ -95,20 +94,6 @@ app.post("/api/configs", (req, res) => {
   };
   res.json({ ok: true, setId: configs[d.cls].setId });
 });
-
-app.post("/api/enquiry", (req, res) => {
-  const d = req.body || {};
-  if (!d.studentName || !d.phone) return res.status(400).json({ ok: false });
-  enquiries.unshift({
-    studentName: String(d.studentName).trim(),
-    cls: String(d.cls || "Class 1").trim(),
-    phone: String(d.phone).trim(),
-    timing: String(d.timing || "Morning").trim()
-  });
-  res.json({ ok: true });
-});
-
-app.get("/api/enquiries", (_req, res) => res.json(enquiries));
 
 app.post("/api/progress/get", (req, res) => {
   const d = req.body || {};
