@@ -148,7 +148,7 @@
           <label style="margin:0">Questions JSON</label>
           <button type="button" class="btn sec sm" onclick="MC.insertSampleJson()">Insert Sample JSON</button>
         </div>
-        <textarea id="cJson" rows="6"></textarea>
+        <textarea id="cJson" rows="6" placeholder="Paste questions JSON here..."></textarea>
         <button type="button" class="btn" id="pubBtn" onclick="MC.publish()">Publish New Set</button>
 
         <h3 style="margin-top:16px">Results</h3>
@@ -313,7 +313,8 @@ window.onerror = function (msg, _src, line) {
     if ($("cTitle")) $("cTitle").value = ccfg.title || ("Sunday Assessment (" + cc + ")");
     if ($("cMin")) $("cMin").value = ccfg.minutes || 5;
     if ($("cJson") && (!document.activeElement || document.activeElement.id !== "cJson")) {
-      $("cJson").value = JSON.stringify(ccfg.questions || [], null, 2);
+      var hasPublished = !!(CFGS && (CFGS[cc] || CFGS[cc.toLowerCase()]) && Array.isArray(ccfg.questions) && ccfg.questions.length);
+      $("cJson").value = hasPublished ? JSON.stringify(ccfg.questions, null, 2) : "";
     }
   }
 
@@ -338,7 +339,8 @@ window.onerror = function (msg, _src, line) {
         CFGS = {};
         Object.keys(rawCfgs).forEach(function (k) {
           var v = rawCfgs[k];
-          if (v && typeof v === "object") {
+          var isExplicit = !!(v && typeof v === "object" && (v.uploadedByTeacher === true || String(v.setId || "").indexOf("set_") === 0));
+          if (isExplicit && Array.isArray(v.questions) && v.questions.length) {
             var normCls = String(v.cls || k || "").trim();
             CFGS[normCls] = Object.assign({}, v, { cls: normCls });
           }
@@ -666,7 +668,7 @@ window.onerror = function (msg, _src, line) {
     var list; try { list = JSON.parse($("cJson").value); } catch (e) { return alert("Invalid JSON: " + e.message); }
     if (!Array.isArray(list) || !list.length) return alert("JSON must be a non-empty array.");
     var targetCls = $("cCls").value;
-    var payload = { cls: targetCls, setId: "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now(), title: $("cTitle").value, minutes: Number($("cMin").value || 5), questions: list };
+    var payload = { cls: targetCls, uploadedByTeacher: true, setId: "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now(), title: $("cTitle").value, minutes: Number($("cMin").value || 5), questions: list };
     CFGS[targetCls] = payload;
     fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function () { alert("Published for " + targetCls); loadPortal(); });
   }
