@@ -16,24 +16,20 @@ DEMO_MCQS = [
     {"q": "Plants release which gas during photosynthesis?", "options": ["Carbon Dioxide", "Nitrogen", "Oxygen", "Hydrogen"], "ans": 2},
 ]
 
-st.set_page_config(
-    page_title="Mindset Classes — A revolution of a child mind.",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
+@st.cache_data
+def get_galaxy_base64(path_str: str, mtime: float) -> str:
+    return base64.b64encode(Path(path_str).read_bytes()).decode("ascii")
 
-# Galaxy background + translucent glass boxes (no solid cover)
 galaxy_path = Path(__file__).parent / "galaxy.jpg"
 bg_css = "background-color: #050716;"
 if galaxy_path.exists():
-    b64 = base64.b64encode(galaxy_path.read_bytes()).decode("ascii")
+    b64 = get_galaxy_base64(str(galaxy_path), galaxy_path.stat().st_mtime)
     bg_css = f"""
         background-image:
-          linear-gradient(180deg, rgba(5, 8, 24, 0.42), rgba(5, 8, 24, 0.56)),
+          linear-gradient(180deg, rgba(5, 8, 24, 0.46), rgba(5, 8, 24, 0.60)),
           url("data:image/jpeg;base64,{b64}");
         background-size: cover;
         background-position: center;
-        background-attachment: fixed;
     """
 
 st.markdown(
