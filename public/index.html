@@ -115,7 +115,7 @@
       </div>
 
       <div id="examBox" class="hide">
-        <div class="top"><span id="pLbl">Q 1/1</span><span id="tLbl">05:00</span></div>
+        <div class="top"><span id="pLbl">Q 0/0</span><span id="tLbl">00:00</span></div>
         <div class="mon">
           <span>Camera Monitor (10s)</span>
           <span id="snapLbl">Snaps: 0</span>
@@ -123,8 +123,8 @@
           <span id="strikeLbl">Strikes: 0/3</span>
         </div>
         <div class="qnav" id="qNav"></div>
-        <div id="qCard" class="qbox"></div>
-        <div id="lockHint" style="font-size:12px;color:#7dd3fc;margin-top:8px">Tap an option to lock it permanently.</div>
+        <div id="qCard" class="qbox">No Questions available</div>
+        <div id="lockHint" style="font-size:12px;color:#7dd3fc;margin-top:8px">No Questions available</div>
         <button type="button" class="btn warn" id="lockBtn" onclick="MC.nextOrSubmit()" disabled>Lock &amp; Next</button>
         <button type="button" class="btn sec hide" id="exitViewBtn" onclick="MC.exitView()">Back to Start</button>
       </div>
@@ -154,9 +154,9 @@
         <label>Minutes</label><input id="cMin" type="number" min="1" value="5" />
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
           <label style="margin:0">Questions JSON</label>
-          <button type="button" class="btn sec sm" onclick="MC.insertSampleJson()">Insert Sample JSON</button>
+          <button type="button" class="btn sec sm" onclick="MC.insertSampleJson()">Clear / Empty JSON</button>
         </div>
-        <textarea id="cJson" rows="6" placeholder="Paste questions JSON here..."></textarea>
+        <textarea id="cJson" rows="6" placeholder='{"status":"empty","message":"No Questions available","questions":[]}'></textarea>
         <button type="button" class="btn" id="pubBtn" onclick="MC.publish()">Publish New Set</button>
 
         <h3 style="margin-top:16px">Results</h3>
@@ -205,22 +205,32 @@
 <script>
 window.onerror = function (msg, _src, line) {
   var bar = document.getElementById("errBar");
-  if (bar) {
-    bar.style.display = "block";
-    bar.textContent = "JS Error (line " + line + "): " + msg;
-  }
+  if (bar) { bar.style.display = "block"; bar.textContent = "JS Error (line " + line + "): " + msg; }
 };
 
 (function () {
-  var NO_QUESTIONS_JSON = { status: "empty", message: "No Questions available", questions: [] };
+  var EMPTY_SET = { status: "empty", message: "No Questions available", questions: [] };
   var CFGS = {}, PUBLISHED_CLASSES = {}, RESULTS = [], qs = [], origQs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
+
+  // Purge stale local cache from old default/seed sets once
   try {
+    if (localStorage.getItem("mc_purged_v19") !== "1") {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf("mc_stu_") === 0 || k.indexOf("mc_face_") === 0 || k === "mc_pub_classes") {
+          localStorage.removeItem(k);
+        }
+      });
+      localStorage.setItem("mc_purged_v19", "1");
+    }
     var savedPub = JSON.parse(localStorage.getItem("mc_pub_classes") || "{}");
     if (savedPub && typeof savedPub === "object") PUBLISHED_CLASSES = savedPub;
   } catch (e) {}
+
   function normClsKey(cls) { return String(cls || "").trim(); }
-  function savePubMap() {
-    try { localStorage.setItem("mc_pub_classes", JSON.stringify(PUBLISHED_CLASSES)); } catch (e) {}
+  function savePubMap() { try { localStorage.setItem("mc_pub_classes", JSON.stringify(PUBLISHED_CLASSES)); } catch (e) {} }
+  function isTeacherPublished(v, sid, normCls) {
+    if (!v || !Array.isArray(v.questions) || !v.questions.length) return false;
+    return v.uploadedByTeacher === true || (typeof sid === "string" && sid.indexOf("set_") === 0 && PUBLISHED_CLASSES[normCls] === sid);
   }
 
   var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, strikes = 0, MAX_STRIKES = 3, setId = "", done = false, readOnlySet = false, attemptId = "", noFaceCount = 0;
@@ -269,9 +279,10 @@ window.onerror = function (msg, _src, line) {
     var key = normClsKey(cls);
     var c = CFGS && CFGS[key];
     var allowedSetId = PUBLISHED_CLASSES && PUBLISHED_CLASSES[key];
-    var valid = !!(c && Array.isArray(c.questions) && c.questions.length && normClsKey(c.cls || key) === key);
-    if (valid && allowedSetId) return Object.assign({}, c, { cls: key, setId: allowedSetId });
-    return { setId: "empty_" + key.replace(/\s+/g, "_").toLowerCase(), title: "Sunday Assessment (" + key + ")", minutes: 5, message: "No Questions available", questions: [] };
+    if (c && allowedSetId && c.setId === allowedSetId && Array.isArray(c.questions) && c.questions.length) {
+      return Object.assign({}, c, { cls: key, setId: allowedSetId });
+    }
+    return { setId: "", title: "Sunday Assessment (" + key + ")", minutes: 5, message: "No Questions available", questions: [] };
   }
 
   var startPhotoHash = "";
@@ -282,18 +293,16 @@ window.onerror = function (msg, _src, line) {
     return "p_" + (h >>> 0).toString(36);
   }
   function studentKey(name, cls) { return "mc_stu_" + setId + "_" + (cls || "Class 1") + "_" + (name || "").trim().toLowerCase().replace(/\s+/g, "_"); }
-  function faceKey(cls, pHash) { return pHash ? ("mc_face_" + setId + "_" + (cls || "Class 1") + "_" + pHash) : ""; }
   function saveLocal(score, pct) {
+    if (!setId) return;
     try {
       var name = (($("sName") && $("sName").value) || "").trim() || "Student";
       var cls = ($("sCls") && $("sCls").value) || "Class 1";
-      var pHash = startPhotoHash || hashDataUrl(startPhoto || lastPhoto);
-      var p = JSON.stringify({ completed: true, name: name, cls: cls, photoHash: pHash, lockedAnswers: locked, score: score, pct: pct });
-      localStorage.setItem(studentKey(name, cls), p);
-      if (pHash) localStorage.setItem(faceKey(cls, pHash), p);
+      localStorage.setItem(studentKey(name, cls), JSON.stringify({ completed: true, name: name, cls: cls, lockedAnswers: locked, score: score, pct: pct }));
     } catch (e) {}
   }
   function loadLocal(name, cls) {
+    if (!setId) return null;
     try { var raw = localStorage.getItem(studentKey(name, cls)); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
   }
 
@@ -304,8 +313,7 @@ window.onerror = function (msg, _src, line) {
     if ($("cTitle")) $("cTitle").value = ccfg.title || ("Sunday Assessment (" + cc + ")");
     if ($("cMin")) $("cMin").value = ccfg.minutes || 5;
     if ($("cJson") && (!document.activeElement || document.activeElement.id !== "cJson")) {
-      var hasPublished = !!(CFGS && CFGS[cc] && Array.isArray(ccfg.questions) && ccfg.questions.length);
-      $("cJson").value = hasPublished ? JSON.stringify(ccfg.questions, null, 2) : JSON.stringify(NO_QUESTIONS_JSON, null, 2);
+      $("cJson").value = (ccfg.questions && ccfg.questions.length) ? JSON.stringify(ccfg.questions, null, 2) : JSON.stringify(EMPTY_SET, null, 2);
     }
   }
 
@@ -320,27 +328,30 @@ window.onerror = function (msg, _src, line) {
     if (w === "tea" && $("panelBox") && $("panelBox").className.indexOf("hide") === -1) loadResults();
   }
 
+  function ingestConfigs(rawCfgs) {
+    CFGS = {};
+    if (!rawCfgs || typeof rawCfgs !== "object") return;
+    Object.keys(rawCfgs).forEach(function (k) {
+      var v = rawCfgs[k];
+      if (!v || typeof v !== "object" || !Array.isArray(v.questions) || !v.questions.length) return;
+      var normCls = normClsKey(v.cls || k);
+      if (!normCls || (v.cls && normClsKey(v.cls) !== normClsKey(k))) return;
+      var sid = String(v.setId || "");
+      if (isTeacherPublished(v, sid, normCls)) {
+        CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid });
+        PUBLISHED_CLASSES[normCls] = sid;
+      }
+    });
+    savePubMap();
+  }
+
   function loadPortal() {
     sync();
     fetch("/api/portal?t=" + Date.now(), { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d) return; setOnline();
-        var rawCfgs = d.configs || {};
-        CFGS = {};
-        Object.keys(rawCfgs).forEach(function (k) {
-          var v = rawCfgs[k];
-          if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
-            var normCls = normClsKey(v.cls || k);
-            if (!normCls || (v.cls && normClsKey(v.cls) !== normClsKey(k))) return;
-            var sid = v.setId || ("srv_" + normCls.replace(/\s+/g, "_").toLowerCase());
-            if (v.uploadedByTeacher === true || String(sid).indexOf("set_") === 0 || PUBLISHED_CLASSES[normCls]) {
-              CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid });
-              PUBLISHED_CLASSES[normCls] = sid;
-            }
-          }
-        });
-        savePubMap();
+        ingestConfigs(d.configs || {});
         if ($("noticeBar")) $("noticeBar").textContent = "Notice: " + (d.notice || "Welcome to Mindset Classes!");
         if ($("nInput") && !$("nInput").value) $("nInput").value = d.notice || "";
         var lb = d.leaderboard || [];
@@ -362,24 +373,20 @@ window.onerror = function (msg, _src, line) {
       return c.toDataURL("image/jpeg", q);
     } catch (e) { return ""; }
   }
-
   function openCam() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if ($("camStatus")) $("camStatus").textContent = "Camera unsupported — Start Test dabakar shuru kar sakte hain.";
-      return;
+      if ($("camStatus")) $("camStatus").textContent = "Camera unsupported — Start Test dabakar shuru kar sakte hain."; return;
     }
     if ($("camStatus")) $("camStatus").textContent = "Opening camera...";
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
-      .then(function (s) {
-        stream = s;
-        if ($("camVideo")) { $("camVideo").className = ""; $("camVideo").srcObject = s; $("camVideo").play().catch(function () {}); }
-        if ($("snapBtn")) $("snapBtn").className = "btn warn";
-        if ($("camStatus")) $("camStatus").textContent = "Camera ready. Tap Capture Photo.";
-      }).catch(function (err) {
-        if ($("camStatus")) $("camStatus").textContent = "Camera blocked (" + (err && err.message ? err.message : "permission") + ") — Start Test dabakar test open kar sakte hain.";
-      });
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }).then(function (s) {
+      stream = s;
+      if ($("camVideo")) { $("camVideo").className = ""; $("camVideo").srcObject = s; $("camVideo").play().catch(function () {}); }
+      if ($("snapBtn")) $("snapBtn").className = "btn warn";
+      if ($("camStatus")) $("camStatus").textContent = "Camera ready. Tap Capture Photo.";
+    }).catch(function (err) {
+      if ($("camStatus")) $("camStatus").textContent = "Camera blocked (" + (err && err.message ? err.message : "permission") + ").";
+    });
   }
-
   function snap() {
     var shot = snapFrame(180, 135, 0.5);
     if (!shot) return alert("Camera preview not ready yet.");
@@ -390,12 +397,10 @@ window.onerror = function (msg, _src, line) {
 
   function selectOpt(qIdx, val) {
     if (readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null)) return;
-    draft[qIdx] = Number(val);
-    renderQ();
+    draft[qIdx] = Number(val); renderQ();
   }
-
   function submitCurrentAnswer() {
-    if (done || readOnlySet) return;
+    if (done || readOnlySet || !qs.length) return;
     var qIdx = idx, alreadyLocked = locked[qIdx] !== undefined && locked[qIdx] !== null;
     if (!alreadyLocked) {
       if (draft[qIdx] === undefined || draft[qIdx] === null) return alert("Pehle option select karo.");
@@ -408,27 +413,26 @@ window.onerror = function (msg, _src, line) {
     }
     if (qIdx < qs.length - 1) { idx = qIdx + 1; renderQ(); } else { openConfirmSubmit(); }
   }
-
   function renderNav() {
     if (!$("qNav")) return;
     $("qNav").innerHTML = qs.map(function (_q, i) {
       var isLocked = locked[i] !== undefined && locked[i] !== null;
-      var cls = "qchip" + (isLocked ? " locked" : "") + (i === idx ? " cur" : "");
-      return "<button type='button' class='" + cls + "' onclick='MC.jumpQ(" + i + ")'>" + (i + 1) + "</button>";
+      return "<button type='button' class='qchip" + (isLocked ? " locked" : "") + (i === idx ? " cur" : "") + "' onclick='MC.jumpQ(" + i + ")'>" + (i + 1) + "</button>";
     }).join("");
   }
-
   function jumpQ(i) {
     if (i < 0 || i >= qs.length) return;
-    if (!readOnlySet && i > idx && (locked[idx] === undefined || locked[idx] === null)) {
-      return alert("Pehle current question ka answer submit karo, tab next question open hoga.");
-    }
+    if (!readOnlySet && i > idx && (locked[idx] === undefined || locked[idx] === null)) return alert("Pehle current question ka answer submit karo.");
     idx = i; renderQ();
   }
-
   function renderQ() {
+    if (!qs.length) {
+      if ($("pLbl")) $("pLbl").textContent = "Q 0/0";
+      if ($("qCard")) $("qCard").textContent = "No Questions available";
+      if ($("lockBtn")) $("lockBtn").disabled = true;
+      return;
+    }
     var q = qs[idx], qIdx = idx;
-    if (!q) return;
     var alreadyLocked = readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null);
     var activeVal = alreadyLocked ? Number(locked[qIdx]) : (draft[qIdx] !== undefined && draft[qIdx] !== null ? Number(draft[qIdx]) : null);
     renderNav();
@@ -450,7 +454,7 @@ window.onerror = function (msg, _src, line) {
     }
     if ($("exitViewBtn")) $("exitViewBtn").className = "btn sec hide";
     if ($("lockBtn")) { $("lockBtn").disabled = (activeVal === null); $("lockBtn").textContent = qIdx === qs.length - 1 ? "Submit Answer & Finish" : "Submit Answer & Next"; }
-    if ($("lockHint")) $("lockHint").textContent = alreadyLocked ? "Yeh answer submit/lock ho chuka hai." : (activeVal !== null ? "Option change kar sakte hain. Next question ke liye 'Submit Answer & Next' dabayein." : "Option chunein — jab tak submit nahi karenge, next question open nahi hoga.");
+    if ($("lockHint")) $("lockHint").textContent = alreadyLocked ? "Yeh answer submit/lock ho chuka hai." : "Option chunein — jab tak submit nahi karenge, next question open nahi hoga.";
   }
 
   function requestExamFullscreen() {
@@ -460,21 +464,13 @@ window.onerror = function (msg, _src, line) {
       if (!isMobile && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(function () {});
     } catch (e) {}
   }
-  function reenterFullscreen() {
-    requestExamFullscreen();
-    if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay";
-  }
+  function reenterFullscreen() { requestExamFullscreen(); if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay"; }
   function startMicMonitor() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
     navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(function (ms) {
-      micStream = ms;
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      micAudioCtx = new AC();
-      var srcNode = micAudioCtx.createMediaStreamSource(ms);
-      micAnalyser = micAudioCtx.createAnalyser();
-      micAnalyser.fftSize = 256;
-      srcNode.connect(micAnalyser);
+      micStream = ms; var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      micAudioCtx = new AC(); var srcNode = micAudioCtx.createMediaStreamSource(ms);
+      micAnalyser = micAudioCtx.createAnalyser(); micAnalyser.fftSize = 256; srcNode.connect(micAnalyser);
     }).catch(function () {});
   }
   function stopMicMonitor() {
@@ -485,13 +481,12 @@ window.onerror = function (msg, _src, line) {
   function checkMicNoise() {
     if (!micAnalyser || done || readOnlySet) return;
     try {
-      var buf = new Uint8Array(micAnalyser.frequencyBinCount);
-      micAnalyser.getByteFrequencyData(buf);
+      var buf = new Uint8Array(micAnalyser.frequencyBinCount); micAnalyser.getByteFrequencyData(buf);
       var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i];
       if ((sum / buf.length) > 55) {
         voiceAlerts++;
-        if (voiceAlerts % 3 === 0) logCheatAlert("Aawaz / kisi se baat karne ki aawaz detect hui", true);
-        else if ($("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Audio Alert: Aawaz/whisper detect hui — exam mein silent rahein."; }
+        if (voiceAlerts % 3 === 0) logCheatAlert("Aawaz detect hui", true);
+        else if ($("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Audio Alert: Exam mein silent rahein."; }
       }
     } catch (e) {}
   }
@@ -502,10 +497,14 @@ window.onerror = function (msg, _src, line) {
     if ($("tabLbl")) $("tabLbl").textContent = "Tabs: " + tabs;
     if ($("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Warning: " + reason + " (Strikes: " + strikes + "/" + MAX_STRIKES + ")."; }
     if (strikes >= MAX_STRIKES) { if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay"; finish(true); }
-    else if ($("fsLockOverlay")) { if ($("fsLockMsg")) $("fsLockMsg").textContent = reason + " — Strike " + strikes + "/" + MAX_STRIKES + ". 3 strikes par test auto-submit ho jayega."; $("fsLockOverlay").className = "lock-overlay open"; }
+    else if ($("fsLockOverlay")) { if ($("fsLockMsg")) $("fsLockMsg").textContent = reason + " — Strike " + strikes + "/" + MAX_STRIKES + "."; $("fsLockOverlay").className = "lock-overlay open"; }
   }
 
   function enterExam(p, cfg) {
+    if (!qs.length) {
+      if ($("sOut")) $("sOut").textContent = "No Questions available.";
+      return;
+    }
     var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
     var curCls = ($("sCls") && $("sCls").value) || "Class 1";
     var loc = loadLocal(curName, curCls);
@@ -517,20 +516,17 @@ window.onerror = function (msg, _src, line) {
       stopMicMonitor();
       if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay";
       if ($("tLbl")) $("tLbl").textContent = "LOCKED";
-      if ($("startBox")) $("startBox").className = "hide";
-      if ($("examBox")) $("examBox").className = "";
+      if ($("startBox")) $("startBox").className = "hide"; if ($("examBox")) $("examBox").className = "";
       renderQ(); return;
     }
     readOnlySet = false; strikes = 0; noFaceCount = 0; voiceAlerts = 0;
     if ($("strikeLbl")) $("strikeLbl").textContent = "Strikes: 0/" + MAX_STRIKES;
-    if ($("examBox")) $("examBox").className = "no-sel";
     requestExamFullscreen(); startMicMonitor();
     draft = []; locked = (p && Array.isArray(p.lockedAnswers)) ? p.lockedAnswers : [];
-    idx = qs.length ? Math.min(Math.max(0, Number((p && p.nextIdx) || 0)), qs.length - 1) : 0;
+    idx = Math.min(Math.max(0, Number((p && p.nextIdx) || 0)), qs.length - 1);
     deadline = (p && p.deadline && p.deadline > Date.now()) ? p.deadline : Date.now() + Number(cfg.minutes || 5) * 60000;
     if ($("warnBar")) $("warnBar").style.display = "none";
-    if ($("startBox")) $("startBox").className = "hide";
-    if ($("examBox")) $("examBox").className = "no-sel";
+    if ($("startBox")) $("startBox").className = "hide"; if ($("examBox")) $("examBox").className = "no-sel";
     renderQ();
     if ($("camVideo")) $("camVideo").className = "hidden-cam";
     var prevLuma = null;
@@ -538,19 +534,17 @@ window.onerror = function (msg, _src, line) {
     monTimer = setInterval(function () {
       if (done || !stream) return;
       snaps++;
-      var shot = snapFrame(144, 108, 0.38);
-      if (shot) lastPhoto = shot;
+      var shot = snapFrame(144, 108, 0.38); if (shot) lastPhoto = shot;
       if ($("snapLbl")) $("snapLbl").textContent = "Snaps: " + snaps;
       try {
         var v = $("camVideo"), c = $("camCanvas");
         if (v && v.videoWidth && c) {
-          c.width = 48; c.height = 36;
-          var ctx = c.getContext("2d"); ctx.drawImage(v, 0, 0, 48, 36);
+          c.width = 48; c.height = 36; var ctx = c.getContext("2d"); ctx.drawImage(v, 0, 0, 48, 36);
           var data = ctx.getImageData(0, 0, 48, 36).data, sum = 0, cnt = 0;
           for (var i = 0; i < data.length; i += 16) { sum += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]); cnt++; }
           var luma = cnt ? (sum / cnt) : null;
           if (luma === null || luma < 14) { noFaceCount++; if (noFaceCount >= 2) { noFaceCount = 0; logCheatAlert("Camera block / no face visible", true); } }
-          else { noFaceCount = 0; if (prevLuma !== null && Math.abs(luma - prevLuma) > 34 && $("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Alert: Camera mein tez movement/side-glance dikha."; } }
+          else { noFaceCount = 0; if (prevLuma !== null && Math.abs(luma - prevLuma) > 34 && $("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Alert: Camera mein tez movement dikha."; } }
           if (luma !== null) prevLuma = luma;
         }
       } catch (e) {}
@@ -567,12 +561,7 @@ window.onerror = function (msg, _src, line) {
   function seededRand(seedStr) {
     var h = 2166136261;
     for (var i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return function () {
-      h += 0x6D2B79F5;
-      var t = Math.imul(h ^ (h >>> 15), 1 | h);
-      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    return function () { h += 0x6D2B79F5; var t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
   function buildShuffledQuestions(rawList, seedStr) {
     var rand = seededRand(seedStr);
@@ -590,48 +579,17 @@ window.onerror = function (msg, _src, line) {
     var name = (($("sName") && $("sName").value) || "").trim() || "Student";
     var cls = ($("sCls") && $("sCls").value) || "Class 1";
     var cfg = getCfg(cls);
-    if (!Array.isArray(cfg.questions) || !cfg.questions.length) {
-      if ($("sOut")) $("sOut").textContent = cls + " ke liye questions check ho rahe hain...";
-      fetch("/api/portal?t=" + Date.now(), { cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (d && d.configs) {
-            var rawCfgs = d.configs || {}; CFGS = {};
-            Object.keys(rawCfgs).forEach(function (k) {
-              var v = rawCfgs[k];
-              if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
-                var normCls = normClsKey(v.cls || k);
-                if (!normCls || (v.cls && normClsKey(v.cls) !== normClsKey(k))) return;
-                var sid = v.setId || ("srv_" + normCls.replace(/\s+/g, "_").toLowerCase());
-                if (v.uploadedByTeacher === true || String(sid).indexOf("set_") === 0 || PUBLISHED_CLASSES[normCls]) {
-                  CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid }); PUBLISHED_CLASSES[normCls] = sid;
-                }
-              }
-            });
-            savePubMap(); cfg = getCfg(cls);
-          }
-          if (!Array.isArray(cfg.questions) || !cfg.questions.length) {
-            if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
-            alert("No Questions available (" + cls + ")."); return;
-          }
-          startWithCfg(name, cls, cfg);
-        }).catch(function () { if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ")."; alert("No Questions available (" + cls + ")."); });
+    if (!cfg.questions || !cfg.questions.length) {
+      if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
+      alert("No Questions available (" + cls + ").");
       return;
     }
-    startWithCfg(name, cls, cfg);
-  }
-
-  function startWithCfg(name, cls, cfg) {
-    if ($("sOut")) $("sOut").textContent = "";
     setId = cfg.setId; origQs = cfg.questions.slice();
     qs = buildShuffledQuestions(cfg.questions, setId + "|" + name.toLowerCase() + "|" + cls);
     done = false; readOnlySet = false; snaps = 0; tabs = 0; draft = []; locked = []; idx = 0;
-    attemptId = devId + "_" + name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
-    if ($("snapLbl")) $("snapLbl").textContent = "Snaps: 0";
-    if ($("tabLbl")) $("tabLbl").textContent = "Tabs: 0";
+    attemptId = devId + "_" + name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString(36);
     setSaveBadge("Syncing...");
-    var pHash = startPhotoHash || hashDataUrl(startPhoto);
-    fetch("/api/progress/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId, sharedDeviceId: devId, photoHash: pHash }) })
+    fetch("/api/progress/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId, sharedDeviceId: devId, photoHash: startPhotoHash }) })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (p) { setSaveBadge("Synced"); enterExam(p, cfg); })
       .catch(function () { setSaveBadge("Offline"); enterExam(null, cfg); });
@@ -661,13 +619,11 @@ window.onerror = function (msg, _src, line) {
     setSaveBadge("Submitting...");
     fetch("/api/results", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId || devId, sharedDeviceId: devId, photoHash: startPhotoHash || hashDataUrl(startPhoto || lastPhoto), photo: startPhoto || lastPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: origLocked.length ? origLocked : locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
+      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId || devId, sharedDeviceId: devId, photoHash: startPhotoHash, photo: startPhoto || lastPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: origLocked.length ? origLocked : locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
     }).then(function (r) { return r.json(); }).then(function (d) {
       saveLocal(scoreStr, pctStr); setSaveBadge("Submitted");
       if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = "";
       startPhoto = ""; lastPhoto = ""; startPhotoHash = ""; attemptId = "";
-      if ($("camPreview")) { $("camPreview").src = ""; $("camPreview").style.display = "none"; }
-      if ($("camStatus")) $("camStatus").textContent = "Next student: Open camera & capture photo (or start if blocked).";
       if ($("sOut")) $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + ").") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
       loadPortal();
     }).catch(function () {
@@ -681,24 +637,21 @@ window.onerror = function (msg, _src, line) {
     if (done) return;
     if (readOnlySet) {
       if (idx < qs.length - 1) { idx++; renderQ(); }
-      else { if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = ""; if ($("sOut")) $("sOut").textContent = "Set locked hai — naya answer nahi de sakte."; }
+      else { if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = ""; }
       return;
     }
     submitCurrentAnswer();
   }
-  function exitView() { if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = ""; if ($("sOut")) $("sOut").textContent = "Set locked hai — wapas join karne par bhi answer change nahi hoga."; }
+  function exitView() { if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = ""; }
 
   function showResultDetail(rowIdx) {
     var r = RESULTS[rowIdx]; if (!r || !$("resDetail")) return;
     var cls = r.cls || "Class 1", cfg = getCfg(cls), qList = Array.isArray(cfg.questions) ? cfg.questions : [], ansArr = Array.isArray(r.lockedAnswers) ? r.lockedAnswers : [];
-    var photoHtml = (r.photo ? "<img class='thumb' src='" + r.photo + "' alt='Start photo'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "' alt='Last check'/>" : "");
-    var html = "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><div><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong><div style='margin-top:6px'>" + (photoHtml || "No photo") + "</div></div><button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
+    var html = "<div><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong> <button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
     html += qList.length ? qList.map(function (q, i) {
       var picked = ansArr[i], ok = picked !== undefined && picked !== null && Number(picked) === Number(q.ans);
-      var pickedTxt = (picked !== undefined && picked !== null && q.options[picked] !== undefined) ? q.options[picked] : "Not locked";
-      var rightTxt = q.options[q.ans] !== undefined ? q.options[q.ans] : "-";
-      return "<div style='margin-top:8px;padding-top:8px;border-top:1px solid rgba(186,230,253,.15)'><div><strong>Q" + (i + 1) + ".</strong> " + q.q + "</div><div class='" + (ok ? "oktxt" : "badtxt") + "'>Locked: " + pickedTxt + " | Correct: " + rightTxt + "</div></div>";
-    }).join("") : "<div style='margin-top:8px;color:#cbd5e1'>Question set details unavailable.</div>";
+      return "<div style='margin-top:8px'><strong>Q" + (i + 1) + ".</strong> " + q.q + "<div class='" + (ok ? "oktxt" : "badtxt") + "'>Locked: " + (q.options[picked] || "Not locked") + " | Correct: " + q.options[q.ans] + "</div></div>";
+    }).join("") : "<div style='margin-top:8px;color:#cbd5e1'>No question set published for this class.</div>";
     $("resDetail").innerHTML = html; $("resDetail").className = "detail";
   }
   function hideDetail() { if ($("resDetail")) $("resDetail").className = "detail hide"; }
@@ -708,15 +661,13 @@ window.onerror = function (msg, _src, line) {
     var clsFilter = ($("fCls") && $("fCls").value) || "", nameFilter = (($("fName") && $("fName").value) || "").trim().toLowerCase();
     var filtered = RESULTS.filter(function (r) { return (!clsFilter || r.cls === clsFilter) && (!nameFilter || String(r.name || "").toLowerCase().indexOf(nameFilter) !== -1); });
     $("resWrap").innerHTML = filtered.length
-      ? "<table><tr><th>Photos</th><th>Name</th><th>Class</th><th>Score</th><th>Tabs</th></tr>" + filtered.map(function (r) {
-          var realIdx = RESULTS.indexOf(r);
-          var imgs = (r.photo ? "<img class='thumb' src='" + r.photo + "'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "'/>" : "");
-          return "<tr class='clickrow' onclick='MC.showDetail(" + realIdx + ")'><td>" + (imgs || "-") + "</td><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.tabSwitches || 0) + "</td></tr>";
-        }).join("") + "</table><div style='font-size:11.5px;color:#94a3b8;margin-top:4px'>Tap any row for answer breakdown.</div>"
+      ? "<table><tr><th>Name</th><th>Class</th><th>Score</th><th>Tabs</th></tr>" + filtered.map(function (r, i) {
+          return "<tr class='clickrow' onclick='MC.showDetail(" + i + ")'><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.tabSwitches || 0) + "</td></tr>";
+        }).join("") + "</table>"
       : "<div style='margin-top:8px;color:#cbd5e1'>No matching results.</div>";
   }
   function loadResults() { fetch("/api/results").then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) { RESULTS = Array.isArray(rows) ? rows : []; renderResults(); }).catch(function () {}); }
-  function insertSampleJson() { if ($("cJson")) $("cJson").value = JSON.stringify(NO_QUESTIONS_JSON, null, 2); }
+  function insertSampleJson() { if ($("cJson")) $("cJson").value = JSON.stringify(EMPTY_SET, null, 2); }
   function unlock() {
     fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value.trim() }) })
       .then(function (r) { return r.json(); }).then(function (d) {
@@ -740,21 +691,14 @@ window.onerror = function (msg, _src, line) {
   }
   function resetAll() {
     fetch("/api/results", { method: "DELETE" }).then(function () {
-      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("mc_snap_") === 0 || k.indexOf("mc_stu_") === 0 || k.indexOf("mc_face_") === 0) localStorage.removeItem(k); }); } catch (e) {}
+      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("mc_") === 0 && k !== "mc_dev") localStorage.removeItem(k); }); } catch (e) {}
+      PUBLISHED_CLASSES = {}; CFGS = {}; qs = []; locked = []; draft = [];
       hideDetail(); loadResults(); loadPortal();
     });
   }
 
-  document.addEventListener("visibilitychange", function () { if (document.hidden) logCheatAlert("Tab switch / app background detected", true); });
-  window.addEventListener("blur", function () { logCheatAlert("Browser window focus lost", true); });
-  document.addEventListener("contextmenu", function (e) { if (!done && !readOnlySet && $("examBox") && $("examBox").className.indexOf("hide") === -1) e.preventDefault(); });
-  document.addEventListener("copy", function (e) { if (!done && !readOnlySet && $("examBox") && $("examBox").className.indexOf("hide") === -1) { e.preventDefault(); logCheatAlert("Copy attempt blocked", false); } });
-  document.addEventListener("keydown", function (e) {
-    if (done || readOnlySet || !$("examBox") || $("examBox").className.indexOf("hide") !== -1) return;
-    if (e.key === "F12" || (e.ctrlKey && e.shiftKey && (e.key === "I" || e.key === "J" || e.key === "C")) || (e.ctrlKey && (e.key === "u" || e.key === "c" || e.key === "v"))) {
-      e.preventDefault(); logCheatAlert("Restricted shortcut (" + e.key + ") blocked", false);
-    }
-  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) logCheatAlert("Tab switch detected", true); });
+  window.addEventListener("blur", function () { logCheatAlert("Focus lost", true); });
   window.addEventListener("online", pingHealth);
   window.addEventListener("offline", pingHealth);
 
@@ -766,25 +710,7 @@ window.onerror = function (msg, _src, line) {
   };
 
   pingHealth();
-  setTimeout(function () { pingHealth(); setInterval(pingHealth, 60000); }, Math.floor(Math.random() * 6000));
   loadPortal();
-
-  (function ensureBg() {
-    var candidates = ["/galaxy.jpg", "./galaxy.jpg", "/bg.jpg", "/background.jpg", "/galaxy.png", "/bg.png"], idxBg = 0;
-    function tryNext() {
-      if (idxBg >= candidates.length) return;
-      var u = candidates[idxBg++], img = new Image();
-      img.onload = function () {
-        document.body.style.backgroundImage = "url('" + u + "?v=" + Date.now() + "')";
-        document.body.style.backgroundSize = "cover";
-        document.body.style.backgroundPosition = "center";
-        document.body.style.backgroundRepeat = "no-repeat";
-        document.body.style.backgroundAttachment = "fixed";
-      };
-      img.onerror = tryNext; img.src = u;
-    }
-    tryNext();
-  })();
 })();
 </script>
 </body></html>
