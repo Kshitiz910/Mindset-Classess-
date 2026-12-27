@@ -6,9 +6,9 @@
   <title>Mindset Classes</title>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background-color:#050716;background-image:linear-gradient(rgba(5,7,22,.45),rgba(5,7,22,.62)),url("/galaxy.jpg"),url("./galaxy.jpg"),url("/bg.jpg"),url("/background.jpg");background-position:center,center,center,center,center;background-size:cover,cover,cover,cover,cover;background-repeat:no-repeat,no-repeat,no-repeat,no-repeat,no-repeat;background-attachment:fixed}
+    body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background-color:#050716;background-image:url("/galaxy.jpg"),url("./galaxy.jpg"),url("/bg.jpg"),url("/background.jpg");background-position:center,center,center,center,center;background-size:cover,cover,cover,cover,cover;background-repeat:no-repeat,no-repeat,no-repeat,no-repeat,no-repeat;background-attachment:fixed}
     .wrap{max-width:800px;margin:0 auto;padding:12px 14px 36px}
-    .card{background:rgba(10,16,42,.74);border:1px solid rgba(186,230,253,.3);border-radius:16px;padding:16px;margin-bottom:12px}
+    .card{background:rgba(10,16,42,.18);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);border:1px solid rgba(255,255,255,.28);border-radius:16px;padding:16px;margin-bottom:12px;text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.85)}
     .hdr{display:flex;align-items:center;gap:12px}
     .logo{width:52px;height:52px;border-radius:12px;object-fit:cover;border:1px solid #facc15;background:#05091a}
     .hdr-txt{flex:1;text-align:center}
@@ -16,17 +16,17 @@
     .tag{margin:2px 0;color:#facc15;font-weight:700;font-size:13px}
     .addr{margin:0;color:#cbd5e1;font-size:12px}
     .topbar-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:12px}
-    .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid rgba(186,230,253,.3);background:#080d22;font-weight:700}
+    .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(8,13,34,.35);font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.95)}
     .dot{width:8px;height:8px;border-radius:50%;background:#4ade80}
     .dot.off{background:#f87171}
-    .notice{background:rgba(250,204,21,.15);border:1px solid rgba(250,204,21,.45);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:#fef08a;font-size:13px}
+    .notice{background:rgba(10,16,42,.24);border:1px solid rgba(250,204,21,.6);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:#fef08a;font-size:13px;font-weight:700;text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.9)}
     .warnbar{background:rgba(217,119,6,.22);border:1px solid #fbbf24;border-radius:12px;padding:8px 12px;margin-bottom:12px;color:#fde68a;font-size:12px;display:none}
     .errbar{background:rgba(220,38,38,.25);border:1px solid #f87171;border-radius:12px;padding:8px 12px;margin-bottom:12px;color:#fecaca;font-size:12px;display:none}
     .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
-    .tab{padding:10px;border-radius:10px;border:1px solid rgba(186,230,253,.3);background:#080d22;color:#fff;font-weight:800;cursor:pointer}
+    .tab{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.32);background:rgba(8,13,34,.32);color:#fff;font-weight:800;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.95)}
     .tab.active{background:#0284c7}
     label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
-    input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(186,230,253,.3);background:#05091a;color:#fff}
+    input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(5,9,26,.35);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9)}
     .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .btn{width:100%;margin-top:10px;padding:12px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-weight:800;cursor:pointer}
     .btn:disabled{opacity:.5;cursor:not-allowed}
@@ -37,8 +37,8 @@
     .qchip{min-width:34px;height:32px;padding:0 8px;border-radius:8px;border:1px solid rgba(186,230,253,.3);background:#080d22;color:#cbd5e1;font-weight:800;font-size:12px;cursor:pointer}
     .qchip.locked{background:#14532d;border-color:#4ade80;color:#dcfce7}
     .qchip.cur{outline:2px solid #38bdf8}
-    .qbox{padding:14px;border-radius:12px;background:#05091a;border:1px solid rgba(186,230,253,.25)}
-    .opt{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;border-radius:10px;background:#0f172a;cursor:pointer;border:1px solid rgba(186,230,253,.15)}
+    .qbox{padding:14px;border-radius:12px;background:rgba(5,9,26,.28);border:1px solid rgba(255,255,255,.28)}
+    .opt{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;border-radius:10px;background:rgba(15,23,42,.35);cursor:pointer;border:1px solid rgba(255,255,255,.2)}
     .opt.selected{background:#0c4a6e;border-color:#38bdf8;box-shadow:0 0 0 1px #38bdf8}
     .opt.locked{opacity:.92;cursor:not-allowed;border-color:#38bdf8;pointer-events:none}
     .opt input{width:auto;margin:0}
@@ -56,7 +56,7 @@
     .modal-bg{position:fixed;inset:0;background:rgba(2,6,23,.78);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
     .modal-bg.open{display:flex}
     .modal{max-width:420px;width:100%;background:#0a102a;border:1px solid #38bdf8;border-radius:14px;padding:16px}
-    .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.74);border:1px solid rgba(186,230,253,.3)}
+    .footer{margin-top:16px;padding:16px;border-radius:16px;text-align:center;background:rgba(10,16,42,.18);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);border:1px solid rgba(255,255,255,.28);text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.85)}
   </style>
 </head>
 <body>
@@ -471,6 +471,7 @@ window.onerror = function (msg, _src, line) {
   function enterExam(p, cfg) {
     var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
     var curCls = ($("sCls") && $("sCls").value) || "Class 1";
+    var curHash = startPhotoHash || hashDataUrl(startPhoto);
     var loc = loadLocal(curName, curCls);
     var serverCompleted = !!(p && p.completed);
     var localCompleted = !!(loc && loc.completed);
@@ -697,7 +698,7 @@ window.onerror = function (msg, _src, line) {
       var img = new Image();
       img.onload = function () {
         document.body.style.backgroundImage =
-          "linear-gradient(rgba(5,7,22,.42),rgba(5,7,22,.58)),url('" + u + "?v=" + Date.now() + "')";
+          "url('" + u + "?v=" + Date.now() + "')";
         document.body.style.backgroundSize = "cover";
         document.body.style.backgroundPosition = "center";
         document.body.style.backgroundRepeat = "no-repeat";
