@@ -6,7 +6,7 @@
   <title>Mindset Classes</title>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background-color:#050716;background-image:url("/galaxy.jpg"),url("./galaxy.jpg"),url("/bg.jpg"),url("/background.jpg");background-position:center,center,center,center,center;background-size:cover,cover,cover,cover,cover;background-repeat:no-repeat,no-repeat,no-repeat,no-repeat,no-repeat;background-attachment:fixed}
+    body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background-color:#050716;background-image:url("/galaxy.jpg"),url("./galaxy.jpg"),url("/bg.jpg"),url("/background.jpg");background-position:center;background-size:cover;background-repeat:no-repeat;background-attachment:fixed}
     .wrap{position:relative;z-index:2;max-width:800px;margin:0 auto;padding:12px 14px 36px}
     .card{background:rgba(10,16,42,.18);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);border:1px solid rgba(255,255,255,.28);border-radius:16px;padding:16px;margin-bottom:12px;text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.85)}
     .hdr{display:flex;align-items:center;gap:12px}
@@ -26,11 +26,14 @@
     .tab{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.32);background:rgba(8,13,34,.32);color:#fff;font-weight:800;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.95)}
     .tab.active{background:rgba(2,132,199,.45);border-color:#7dd3fc}
     label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
-    input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(5,9,26,.24);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95)}option{background:#0a102a;color:#fff}
+    input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(5,9,26,.24);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95)}
+    option{background:#0a102a;color:#fff}
     .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .btn{width:100%;margin-top:10px;padding:12px;border:1px solid rgba(74,222,128,.65);border-radius:10px;background:rgba(22,163,74,.32);color:#fff;font-weight:800;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.95)}
     .btn:disabled{opacity:.5;cursor:not-allowed}
-    .btn.sec{background:rgba(51,65,85,.34);border-color:rgba(255,255,255,.35)}.btn.warn{background:rgba(217,119,6,.34);border-color:rgba(251,191,36,.65)}.btn.sm{width:auto;margin-top:0;padding:7px 11px;font-size:12px}
+    .btn.sec{background:rgba(51,65,85,.34);border-color:rgba(255,255,255,.35)}
+    .btn.warn{background:rgba(217,119,6,.34);border-color:rgba(251,191,36,.65)}
+    .btn.sm{width:auto;margin-top:0;padding:7px 11px;font-size:12px}
     .top{display:flex;justify-content:space-between;background:rgba(15,23,42,.28);border:1px solid rgba(56,189,248,.65);border-radius:10px;padding:10px 12px;font-weight:800;margin-bottom:10px}
     .mon{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;background:rgba(8,13,34,.25);border:1px solid rgba(255,255,255,.28);border-radius:10px;padding:7px 12px;font-size:12px;color:#f1f5f9;margin-bottom:10px}
     .qnav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -210,8 +213,7 @@ window.onerror = function (msg, _src, line) {
 
 (function () {
   var NO_QUESTIONS_JSON = { status: "empty", message: "No Questions available", questions: [] };
-  var FALLBACK_QS = NO_QUESTIONS_JSON.questions;
-  var CFGS = {}, PUBLISHED_CLASSES = {}, RESULTS = [], qs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
+  var CFGS = {}, PUBLISHED_CLASSES = {}, RESULTS = [], qs = [], origQs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
   try {
     var savedPub = JSON.parse(localStorage.getItem("mc_pub_classes") || "{}");
     if (savedPub && typeof savedPub === "object") PUBLISHED_CLASSES = savedPub;
@@ -220,60 +222,46 @@ window.onerror = function (msg, _src, line) {
   function savePubMap() {
     try { localStorage.setItem("mc_pub_classes", JSON.stringify(PUBLISHED_CLASSES)); } catch (e) {}
   }
-  var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, strikes = 0, MAX_STRIKES = 3, setId = "", done = false, readOnlySet = false, attemptId = "", noFaceCount = 0, micAudioCtx = null, micAnalyser = null, micStream = null, voiceAlerts = 0, origQs = [];
+
+  var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, strikes = 0, MAX_STRIKES = 3, setId = "", done = false, readOnlySet = false, attemptId = "", noFaceCount = 0;
+  var micAudioCtx = null, micAnalyser = null, micStream = null, voiceAlerts = 0;
   var devId = "dev_" + Math.random().toString(36).slice(2);
   try { devId = localStorage.getItem("mc_dev") || devId; localStorage.setItem("mc_dev", devId); } catch (e) {}
 
   function $(id) { return document.getElementById(id); }
-
-  function setSaveBadge(txt) {
-    if ($("saveBadge")) $("saveBadge").textContent = "Save: " + txt;
-  }
+  function setSaveBadge(txt) { if ($("saveBadge")) $("saveBadge").textContent = "Save: " + txt; }
 
   var healthFailCount = 0;
-
   function fetchWithTimeout(url, opts, ms) {
     if (typeof AbortController === "undefined") return fetch(url, opts);
     var ctrl = new AbortController();
     var id = setTimeout(function () { ctrl.abort(); }, ms || 8000);
-    return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }))
-      .finally(function () { clearTimeout(id); });
+    return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })).finally(function () { clearTimeout(id); });
   }
-
   function setOnline() {
     healthFailCount = 0;
-    var dot = $("netDot"), lbl = $("netLbl");
-    if (dot) dot.className = "dot";
-    if (lbl) lbl.textContent = "Server Online";
+    if ($("netDot")) $("netDot").className = "dot";
+    if ($("netLbl")) $("netLbl").textContent = "Server Online";
   }
-
   function pingHealth() {
-    var dot = $("netDot"), lbl = $("netLbl");
     if (!navigator.onLine) {
-      if (dot) dot.className = "dot off";
-      if (lbl) lbl.textContent = "Offline";
+      if ($("netDot")) $("netDot").className = "dot off";
+      if ($("netLbl")) $("netLbl").textContent = "Offline";
       return;
     }
     fetchWithTimeout("/api/health?t=" + Date.now(), { cache: "no-store" }, 12000)
-      .then(function (r) {
-        if (r.ok || r.status === 304) { setOnline(); return null; }
-        return fetchWithTimeout("/api/portal?t=" + Date.now(), { cache: "no-store" }, 12000);
-      })
-      .then(function (r2) {
-        if (!r2) return;
-        if (r2.ok || r2.status === 304) { setOnline(); return; }
-        throw new Error("bad");
-      })
+      .then(function (r) { return (r.ok || r.status === 304) ? (setOnline(), null) : fetchWithTimeout("/api/portal?t=" + Date.now(), { cache: "no-store" }, 12000); })
+      .then(function (r2) { if (r2 && (r2.ok || r2.status === 304)) setOnline(); })
       .catch(function () {
         healthFailCount++;
         if (healthFailCount < 2) {
-          if (dot) dot.className = "dot";
-          if (lbl) lbl.textContent = "Waking Server...";
+          if ($("netDot")) $("netDot").className = "dot";
+          if ($("netLbl")) $("netLbl").textContent = "Waking Server...";
           setTimeout(pingHealth, 2500);
           return;
         }
-        if (dot) dot.className = "dot off";
-        if (lbl) lbl.textContent = "Server Slow/Down";
+        if ($("netDot")) $("netDot").className = "dot off";
+        if ($("netLbl")) $("netLbl").textContent = "Server Slow/Down";
       });
   }
 
@@ -282,35 +270,19 @@ window.onerror = function (msg, _src, line) {
     var c = CFGS && CFGS[key];
     var allowedSetId = PUBLISHED_CLASSES && PUBLISHED_CLASSES[key];
     var valid = !!(c && Array.isArray(c.questions) && c.questions.length && normClsKey(c.cls || key) === key);
-    if (valid && allowedSetId) {
-      return Object.assign({}, c, { cls: key, setId: allowedSetId });
-    }
+    if (valid && allowedSetId) return Object.assign({}, c, { cls: key, setId: allowedSetId });
     return { setId: "empty_" + key.replace(/\s+/g, "_").toLowerCase(), title: "Sunday Assessment (" + key + ")", minutes: 5, message: "No Questions available", questions: [] };
   }
 
   var startPhotoHash = "";
-
   function hashDataUrl(dataUrl) {
     if (!dataUrl) return "";
-    var h = 2166136261;
-    var step = Math.max(1, Math.floor(dataUrl.length / 400));
-    for (var i = 0; i < dataUrl.length; i += step) {
-      h ^= dataUrl.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
+    var h = 2166136261, step = Math.max(1, Math.floor(dataUrl.length / 400));
+    for (var i = 0; i < dataUrl.length; i += step) { h ^= dataUrl.charCodeAt(i); h = Math.imul(h, 16777619); }
     return "p_" + (h >>> 0).toString(36);
   }
-
-  function studentKey(name, cls) {
-    var n = (name || "").trim().toLowerCase().replace(/\s+/g, "_");
-    return "mc_stu_" + setId + "_" + (cls || "Class 1") + "_" + n;
-  }
-
-  function faceKey(cls, pHash) {
-    if (!pHash) return "";
-    return "mc_face_" + setId + "_" + (cls || "Class 1") + "_" + pHash;
-  }
-
+  function studentKey(name, cls) { return "mc_stu_" + setId + "_" + (cls || "Class 1") + "_" + (name || "").trim().toLowerCase().replace(/\s+/g, "_"); }
+  function faceKey(cls, pHash) { return pHash ? ("mc_face_" + setId + "_" + (cls || "Class 1") + "_" + pHash) : ""; }
   function saveLocal(score, pct) {
     try {
       var name = (($("sName") && $("sName").value) || "").trim() || "Student";
@@ -321,13 +293,8 @@ window.onerror = function (msg, _src, line) {
       if (pHash) localStorage.setItem(faceKey(cls, pHash), p);
     } catch (e) {}
   }
-
   function loadLocal(name, cls) {
-    try {
-      var nKey = studentKey(name, cls);
-      var raw = localStorage.getItem(nKey);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) { return null; }
+    try { var raw = localStorage.getItem(studentKey(name, cls)); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
   }
 
   function sync() {
@@ -343,14 +310,14 @@ window.onerror = function (msg, _src, line) {
   }
 
   function tab(w) {
-    $("tStu").className = "tab" + (w === "stu" ? " active" : "");
-    $("tLead").className = "tab" + (w === "lead" ? " active" : "");
-    $("tTea").className = "tab" + (w === "tea" ? " active" : "");
-    $("stuView").className = "card" + (w === "stu" ? "" : " hide");
-    $("leadView").className = "card" + (w === "lead" ? "" : " hide");
-    $("teaView").className = "card" + (w === "tea" ? "" : " hide");
+    if ($("tStu")) $("tStu").className = "tab" + (w === "stu" ? " active" : "");
+    if ($("tLead")) $("tLead").className = "tab" + (w === "lead" ? " active" : "");
+    if ($("tTea")) $("tTea").className = "tab" + (w === "tea" ? " active" : "");
+    if ($("stuView")) $("stuView").className = "card" + (w === "stu" ? "" : " hide");
+    if ($("leadView")) $("leadView").className = "card" + (w === "lead" ? "" : " hide");
+    if ($("teaView")) $("teaView").className = "card" + (w === "tea" ? "" : " hide");
     if (w === "lead") loadPortal();
-    if (w === "tea" && $("panelBox").className.indexOf("hide") === -1) loadResults();
+    if (w === "tea" && $("panelBox") && $("panelBox").className.indexOf("hide") === -1) loadResults();
   }
 
   function loadPortal() {
@@ -365,8 +332,7 @@ window.onerror = function (msg, _src, line) {
           var v = rawCfgs[k];
           if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
             var normCls = normClsKey(v.cls || k);
-            if (!normCls) return;
-            if (v.cls && normClsKey(v.cls) !== normClsKey(k)) return;
+            if (!normCls || (v.cls && normClsKey(v.cls) !== normClsKey(k))) return;
             var sid = v.setId || ("srv_" + normCls.replace(/\s+/g, "_").toLowerCase());
             if (v.uploadedByTeacher === true || String(sid).indexOf("set_") === 0 || PUBLISHED_CLASSES[normCls]) {
               CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid });
@@ -399,33 +365,27 @@ window.onerror = function (msg, _src, line) {
 
   function openCam() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      $("camStatus").textContent = "Camera unsupported — Start Test dabakar shuru kar sakte hain.";
+      if ($("camStatus")) $("camStatus").textContent = "Camera unsupported — Start Test dabakar shuru kar sakte hain.";
       return;
     }
-    $("camStatus").textContent = "Opening camera...";
+    if ($("camStatus")) $("camStatus").textContent = "Opening camera...";
     navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
       .then(function (s) {
         stream = s;
-        $("camVideo").className = "";
-        $("camVideo").srcObject = s;
-        $("camVideo").play().catch(function () {});
-        $("snapBtn").className = "btn warn";
-        $("camStatus").textContent = "Camera ready. Tap Capture Photo.";
+        if ($("camVideo")) { $("camVideo").className = ""; $("camVideo").srcObject = s; $("camVideo").play().catch(function () {}); }
+        if ($("snapBtn")) $("snapBtn").className = "btn warn";
+        if ($("camStatus")) $("camStatus").textContent = "Camera ready. Tap Capture Photo.";
       }).catch(function (err) {
-        $("camStatus").textContent = "Camera blocked (" + (err && err.message ? err.message : "permission") + ") — Start Test dabakar test open kar sakte hain.";
+        if ($("camStatus")) $("camStatus").textContent = "Camera blocked (" + (err && err.message ? err.message : "permission") + ") — Start Test dabakar test open kar sakte hain.";
       });
   }
 
   function snap() {
     var shot = snapFrame(180, 135, 0.5);
     if (!shot) return alert("Camera preview not ready yet.");
-    startPhoto = shot; lastPhoto = shot;
-    startPhotoHash = hashDataUrl(shot);
-    if ($("camPreview")) {
-      $("camPreview").src = shot;
-      $("camPreview").style.display = "block";
-    }
-    $("camStatus").textContent = "Photo captured & previewed. Ready to start.";
+    startPhoto = shot; lastPhoto = shot; startPhotoHash = hashDataUrl(shot);
+    if ($("camPreview")) { $("camPreview").src = shot; $("camPreview").style.display = "block"; }
+    if ($("camStatus")) $("camStatus").textContent = "Photo captured & previewed. Ready to start.";
   }
 
   function selectOpt(qIdx, val) {
@@ -436,8 +396,7 @@ window.onerror = function (msg, _src, line) {
 
   function submitCurrentAnswer() {
     if (done || readOnlySet) return;
-    var qIdx = idx;
-    var alreadyLocked = locked[qIdx] !== undefined && locked[qIdx] !== null;
+    var qIdx = idx, alreadyLocked = locked[qIdx] !== undefined && locked[qIdx] !== null;
     if (!alreadyLocked) {
       if (draft[qIdx] === undefined || draft[qIdx] === null) return alert("Pehle option select karo.");
       locked[qIdx] = Number(draft[qIdx]);
@@ -445,16 +404,9 @@ window.onerror = function (msg, _src, line) {
       fetch("/api/progress/save", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: ($("sName").value || "").trim(), cls: $("sCls").value, setId: setId, deviceId: attemptId || devId, sharedDeviceId: devId, completed: false, nextIdx: Math.min(qIdx + 1, qs.length - 1), lockedAnswers: locked, deadline: deadline })
-      })
-        .then(function () { setSaveBadge("Saved"); })
-        .catch(function () { setSaveBadge("Local Backup"); });
+      }).then(function () { setSaveBadge("Saved"); }).catch(function () { setSaveBadge("Local Backup"); });
     }
-    if (qIdx < qs.length - 1) {
-      idx = qIdx + 1;
-      renderQ();
-    } else {
-      openConfirmSubmit();
-    }
+    if (qIdx < qs.length - 1) { idx = qIdx + 1; renderQ(); } else { openConfirmSubmit(); }
   }
 
   function renderNav() {
@@ -468,151 +420,170 @@ window.onerror = function (msg, _src, line) {
 
   function jumpQ(i) {
     if (i < 0 || i >= qs.length) return;
-    if (!readOnlySet && i > idx) {
-      var curLocked = locked[idx] !== undefined && locked[idx] !== null;
-      if (!curLocked) return alert("Pehle current question ka answer submit karo, tab next question open hoga.");
+    if (!readOnlySet && i > idx && (locked[idx] === undefined || locked[idx] === null)) {
+      return alert("Pehle current question ka answer submit karo, tab next question open hoga.");
     }
-    idx = i;
-    renderQ();
+    idx = i; renderQ();
   }
 
   function renderQ() {
     var q = qs[idx], qIdx = idx;
+    if (!q) return;
     var alreadyLocked = readOnlySet || (locked[qIdx] !== undefined && locked[qIdx] !== null);
     var activeVal = alreadyLocked ? Number(locked[qIdx]) : (draft[qIdx] !== undefined && draft[qIdx] !== null ? Number(draft[qIdx]) : null);
     renderNav();
-    $("pLbl").textContent = "Q " + (qIdx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
-    $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (qIdx + 1) + ". " + q.q + "</div>" +
-      q.options.map(function (o, i) {
-        var isSelected = (activeVal !== null && activeVal === i);
-        var checked = isSelected ? " checked" : "";
-        var dis = alreadyLocked ? " disabled" : "";
-        var cls = "opt" + (isSelected ? " selected" : "") + (alreadyLocked ? " locked" : "");
-        var hnd = alreadyLocked ? "" : " onclick='MC.selectOpt(" + qIdx + "," + i + ")'";
-        return "<label class=\"" + cls + "\"" + hnd + "><input type=\"radio\" name=\"opt\" value=\"" + i + "\"" + checked + dis + "><span>" + o + (isSelected ? (alreadyLocked ? " ✓" : " (Selected)") : "") + "</span></label>";
-      }).join("");
+    if ($("pLbl")) $("pLbl").textContent = "Q " + (qIdx + 1) + "/" + qs.length + (readOnlySet ? " (LOCKED VIEW)" : "");
+    if ($("qCard")) {
+      $("qCard").innerHTML = "<div style='font-weight:800'>Q" + (qIdx + 1) + ". " + q.q + "</div>" +
+        q.options.map(function (o, i) {
+          var isSelected = (activeVal !== null && activeVal === i);
+          return "<label class='opt" + (isSelected ? " selected" : "") + (alreadyLocked ? " locked" : "") + "'" + (alreadyLocked ? "" : " onclick='MC.selectOpt(" + qIdx + "," + i + ")'") + ">" +
+            "<input type='radio' name='opt' value='" + i + "'" + (isSelected ? " checked" : "") + (alreadyLocked ? " disabled" : "") + ">" +
+            "<span>" + o + (isSelected ? (alreadyLocked ? " ✓" : " (Selected)") : "") + "</span></label>";
+        }).join("");
+    }
     if (readOnlySet) {
-      $("lockBtn").disabled = false;
-      $("lockBtn").textContent = qIdx < qs.length - 1 ? "Next Question (Read-Only)" : "Done (Read-Only)";
-      $("lockHint").textContent = "Yeh set submit ho chuka hai — aapka selected answer locked dikh raha hai.";
-      $("exitViewBtn").className = "btn sec";
+      if ($("lockBtn")) { $("lockBtn").disabled = false; $("lockBtn").textContent = qIdx < qs.length - 1 ? "Next Question (Read-Only)" : "Done (Read-Only)"; }
+      if ($("lockHint")) $("lockHint").textContent = "Yeh set submit ho chuka hai — aapka selected answer locked dikh raha hai.";
+      if ($("exitViewBtn")) $("exitViewBtn").className = "btn sec";
       return;
     }
-    $("exitViewBtn").className = "btn sec hide";
-    $("lockBtn").disabled = (activeVal === null);
-    $("lockBtn").textContent = qIdx === qs.length - 1 ? "Submit Answer & Finish" : "Submit Answer & Next";
-    $("lockHint").textContent = alreadyLocked
-      ? "Yeh answer submit/lock ho chuka hai."
-      : (activeVal !== null ? "Option change kar sakte hain. Next question ke liye 'Submit Answer & Next' dabayein." : "Option chunein — jab tak submit nahi karenge, next question open nahi hoga.");
+    if ($("exitViewBtn")) $("exitViewBtn").className = "btn sec hide";
+    if ($("lockBtn")) { $("lockBtn").disabled = (activeVal === null); $("lockBtn").textContent = qIdx === qs.length - 1 ? "Submit Answer & Finish" : "Submit Answer & Next"; }
+    if ($("lockHint")) $("lockHint").textContent = alreadyLocked ? "Yeh answer submit/lock ho chuka hai." : (activeVal !== null ? "Option change kar sakte hain. Next question ke liye 'Submit Answer & Next' dabayein." : "Option chunein — jab tak submit nahi karenge, next question open nahi hoga.");
+  }
+
+  function requestExamFullscreen() {
+    try {
+      var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+      var el = document.documentElement;
+      if (!isMobile && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(function () {});
+    } catch (e) {}
+  }
+  function reenterFullscreen() {
+    requestExamFullscreen();
+    if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay";
+  }
+  function startMicMonitor() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(function (ms) {
+      micStream = ms;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      micAudioCtx = new AC();
+      var srcNode = micAudioCtx.createMediaStreamSource(ms);
+      micAnalyser = micAudioCtx.createAnalyser();
+      micAnalyser.fftSize = 256;
+      srcNode.connect(micAnalyser);
+    }).catch(function () {});
+  }
+  function stopMicMonitor() {
+    try { if (micStream) micStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { if (micAudioCtx) micAudioCtx.close(); } catch (e) {}
+    micStream = null; micAudioCtx = null; micAnalyser = null;
+  }
+  function checkMicNoise() {
+    if (!micAnalyser || done || readOnlySet) return;
+    try {
+      var buf = new Uint8Array(micAnalyser.frequencyBinCount);
+      micAnalyser.getByteFrequencyData(buf);
+      var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i];
+      if ((sum / buf.length) > 55) {
+        voiceAlerts++;
+        if (voiceAlerts % 3 === 0) logCheatAlert("Aawaz / kisi se baat karne ki aawaz detect hui", true);
+        else if ($("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Audio Alert: Aawaz/whisper detect hui — exam mein silent rahein."; }
+      }
+    } catch (e) {}
+  }
+  function logCheatAlert(reason, countStrike) {
+    if (done || readOnlySet || !$("examBox") || $("examBox").className.indexOf("hide") !== -1) return;
+    tabs++;
+    if (countStrike !== false) { strikes++; if ($("strikeLbl")) $("strikeLbl").textContent = "Strikes: " + strikes + "/" + MAX_STRIKES; }
+    if ($("tabLbl")) $("tabLbl").textContent = "Tabs: " + tabs;
+    if ($("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Warning: " + reason + " (Strikes: " + strikes + "/" + MAX_STRIKES + ")."; }
+    if (strikes >= MAX_STRIKES) { if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay"; finish(true); }
+    else if ($("fsLockOverlay")) { if ($("fsLockMsg")) $("fsLockMsg").textContent = reason + " — Strike " + strikes + "/" + MAX_STRIKES + ". 3 strikes par test auto-submit ho jayega."; $("fsLockOverlay").className = "lock-overlay open"; }
   }
 
   function enterExam(p, cfg) {
     var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
     var curCls = ($("sCls") && $("sCls").value) || "Class 1";
-    var curHash = startPhotoHash || hashDataUrl(startPhoto);
     var loc = loadLocal(curName, curCls);
-    var serverCompleted = !!(p && p.completed);
-    var localCompleted = !!(loc && loc.completed);
-    if (serverCompleted || localCompleted) {
+    if ((p && p.completed) || (loc && loc.completed)) {
       readOnlySet = true;
       locked = (p && Array.isArray(p.lockedAnswers) && p.lockedAnswers.length) ? p.lockedAnswers : ((loc && loc.lockedAnswers) || []);
-      idx = 0;
-      clearInterval(timer); clearInterval(monTimer);
+      idx = 0; clearInterval(timer); clearInterval(monTimer);
       if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
-    stopMicMonitor();
-    if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay";
-    try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); } catch (e) {}
-      $("tLbl").textContent = "LOCKED";
-      $("startBox").className = "hide"; $("examBox").className = "";
-      renderQ();
-      return;
+      stopMicMonitor();
+      if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay";
+      if ($("tLbl")) $("tLbl").textContent = "LOCKED";
+      if ($("startBox")) $("startBox").className = "hide";
+      if ($("examBox")) $("examBox").className = "";
+      renderQ(); return;
     }
-    readOnlySet = false;
-    strikes = 0;
-    noFaceCount = 0;
-    voiceAlerts = 0;
+    readOnlySet = false; strikes = 0; noFaceCount = 0; voiceAlerts = 0;
     if ($("strikeLbl")) $("strikeLbl").textContent = "Strikes: 0/" + MAX_STRIKES;
     if ($("examBox")) $("examBox").className = "no-sel";
-    requestExamFullscreen();
-    startMicMonitor();
-    draft = [];
-    locked = (p && Array.isArray(p.lockedAnswers)) ? p.lockedAnswers : [];
+    requestExamFullscreen(); startMicMonitor();
+    draft = []; locked = (p && Array.isArray(p.lockedAnswers)) ? p.lockedAnswers : [];
     idx = qs.length ? Math.min(Math.max(0, Number((p && p.nextIdx) || 0)), qs.length - 1) : 0;
     deadline = (p && p.deadline && p.deadline > Date.now()) ? p.deadline : Date.now() + Number(cfg.minutes || 5) * 60000;
     if ($("warnBar")) $("warnBar").style.display = "none";
-    $("startBox").className = "hide"; $("examBox").className = "";
+    if ($("startBox")) $("startBox").className = "hide";
+    if ($("examBox")) $("examBox").className = "no-sel";
     renderQ();
-    $("camVideo").className = "hidden-cam";
+    if ($("camVideo")) $("camVideo").className = "hidden-cam";
     var prevLuma = null;
-    var alerts = 0;
-    function notifyStudent(msg) {
-      alerts++;
-      if ($("warnBar")) {
-        $("warnBar").style.display = "block";
-        $("warnBar").textContent = "Alert #" + alerts + ": " + msg;
-      }
-      try {
-        if ("Notification" in window && Notification.permission === "granted") {
-          new Notification("Mindset Classes Proctoring", { body: msg });
-        }
-      } catch (e) {}
-    }
-    function calcLuma() {
-      try {
-        var v = $("camVideo");
-        if (!v || !v.videoWidth) return null;
-        var c = $("camCanvas");
-        c.width = 48; c.height = 36;
-        var ctx = c.getContext("2d");
-        ctx.drawImage(v, 0, 0, 48, 36);
-        var data = ctx.getImageData(0, 0, 48, 36).data;
-        var sum = 0, count = 0;
-        for (var i = 0; i < data.length; i += 16) {
-          sum += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
-          count++;
-        }
-        return count ? (sum / count) : null;
-      } catch (e) { return null; }
-    }
-    try {
-      if ("Notification" in window && Notification.permission === "default") {
-        Notification.requestPermission().catch(function () {});
-      }
-    } catch (e) {}
     clearInterval(monTimer);
     monTimer = setInterval(function () {
       if (done || !stream) return;
       snaps++;
       var shot = snapFrame(144, 108, 0.38);
       if (shot) lastPhoto = shot;
-      $("snapLbl").textContent = "Snaps: " + snaps;
-      var luma = calcLuma();
-      if (luma === null || luma < 14) {
-        noFaceCount++;
-        if (noFaceCount >= 2) {
-          noFaceCount = 0;
-          logCheatAlert("Camera block / no face visible", true);
-        } else {
-          notifyStudent("Camera bahut dark hai ya dhaka hua hai — samne rahein.");
+      if ($("snapLbl")) $("snapLbl").textContent = "Snaps: " + snaps;
+      try {
+        var v = $("camVideo"), c = $("camCanvas");
+        if (v && v.videoWidth && c) {
+          c.width = 48; c.height = 36;
+          var ctx = c.getContext("2d"); ctx.drawImage(v, 0, 0, 48, 36);
+          var data = ctx.getImageData(0, 0, 48, 36).data, sum = 0, cnt = 0;
+          for (var i = 0; i < data.length; i += 16) { sum += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]); cnt++; }
+          var luma = cnt ? (sum / cnt) : null;
+          if (luma === null || luma < 14) { noFaceCount++; if (noFaceCount >= 2) { noFaceCount = 0; logCheatAlert("Camera block / no face visible", true); } }
+          else { noFaceCount = 0; if (prevLuma !== null && Math.abs(luma - prevLuma) > 34 && $("warnBar")) { $("warnBar").style.display = "block"; $("warnBar").textContent = "Alert: Camera mein tez movement/side-glance dikha."; } }
+          if (luma !== null) prevLuma = luma;
         }
-      } else {
-        noFaceCount = 0;
-        if (prevLuma !== null) {
-          var diff = Math.abs(luma - prevLuma);
-          if (diff > 34) {
-            notifyStudent("Camera mein tez movement/side-glance dikha — screen par dhyan dein.");
-          }
-        }
-      }
-      if (luma !== null) prevLuma = luma;
+      } catch (e) {}
       checkMicNoise();
     }, 10000);
     clearInterval(timer);
     timer = setInterval(function () {
       var left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
-      $("tLbl").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+      if ($("tLbl")) $("tLbl").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
       if (left <= 0) finish(true);
     }, 1000);
+  }
+
+  function seededRand(seedStr) {
+    var h = 2166136261;
+    for (var i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return function () {
+      h += 0x6D2B79F5;
+      var t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function buildShuffledQuestions(rawList, seedStr) {
+    var rand = seededRand(seedStr);
+    var items = rawList.map(function (q, qIdx) {
+      var opts = (q.options || []).map(function (txt, oIdx) { return { txt: txt, origIdx: oIdx }; });
+      for (var i = opts.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var t = opts[i]; opts[i] = opts[j]; opts[j] = t; }
+      var newAns = 0; for (var k = 0; k < opts.length; k++) { if (opts[k].origIdx === Number(q.ans)) { newAns = k; break; } }
+      return { q: q.q, options: opts.map(function (x) { return x.txt; }), optOrigMap: opts.map(function (x) { return x.origIdx; }), ans: newAns, origQIdx: qIdx };
+    });
+    for (var i = items.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var t = items[i]; items[i] = items[j]; items[j] = t; }
+    return items;
   }
 
   function start() {
@@ -625,138 +596,84 @@ window.onerror = function (msg, _src, line) {
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (d && d.configs) {
-            var rawCfgs = d.configs || {};
-            CFGS = {};
+            var rawCfgs = d.configs || {}; CFGS = {};
             Object.keys(rawCfgs).forEach(function (k) {
               var v = rawCfgs[k];
               if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
                 var normCls = normClsKey(v.cls || k);
-                if (!normCls) return;
-                if (v.cls && normClsKey(v.cls) !== normClsKey(k)) return;
+                if (!normCls || (v.cls && normClsKey(v.cls) !== normClsKey(k))) return;
                 var sid = v.setId || ("srv_" + normCls.replace(/\s+/g, "_").toLowerCase());
                 if (v.uploadedByTeacher === true || String(sid).indexOf("set_") === 0 || PUBLISHED_CLASSES[normCls]) {
-                  CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid });
-                  PUBLISHED_CLASSES[normCls] = sid;
+                  CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid }); PUBLISHED_CLASSES[normCls] = sid;
                 }
               }
             });
-            savePubMap();
-            cfg = getCfg(cls);
+            savePubMap(); cfg = getCfg(cls);
           }
           if (!Array.isArray(cfg.questions) || !cfg.questions.length) {
             if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
-            alert("No Questions available (" + cls + ").");
-            return;
+            alert("No Questions available (" + cls + ")."); return;
           }
           startWithCfg(name, cls, cfg);
-        })
-        .catch(function () {
-          if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
-          alert("No Questions available (" + cls + ").");
-        });
+        }).catch(function () { if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ")."; alert("No Questions available (" + cls + ")."); });
       return;
     }
     startWithCfg(name, cls, cfg);
   }
-  function seededRand(seedStr) {
-    var h = 2166136261;
-    for (var i = 0; i < seedStr.length; i++) {
-      h ^= seedStr.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return function () {
-      h += 0x6D2B79F5;
-      var t = Math.imul(h ^ (h >>> 15), 1 | h);
-      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function buildShuffledQuestions(rawList, seedStr) {
-    var rand = seededRand(seedStr);
-    var items = rawList.map(function (q, qIdx) {
-      var opts = (q.options || []).map(function (txt, oIdx) { return { txt: txt, origIdx: oIdx }; });
-      for (var i = opts.length - 1; i > 0; i--) {
-        var j = Math.floor(rand() * (i + 1));
-        var tmp = opts[i]; opts[i] = opts[j]; opts[j] = tmp;
-      }
-      var newAns = 0;
-      for (var k = 0; k < opts.length; k++) {
-        if (opts[k].origIdx === Number(q.ans)) { newAns = k; break; }
-      }
-      return {
-        q: q.q,
-        options: opts.map(function (x) { return x.txt; }),
-        optOrigMap: opts.map(function (x) { return x.origIdx; }),
-        ans: newAns,
-        origQIdx: qIdx
-      };
-    });
-    for (var i = items.length - 1; i > 0; i--) {
-      var j = Math.floor(rand() * (i + 1));
-      var tmp = items[i]; items[i] = items[j]; items[j] = tmp;
-    }
-    return items;
-  }
 
   function startWithCfg(name, cls, cfg) {
     if ($("sOut")) $("sOut").textContent = "";
-    setId = cfg.setId; origQs = cfg.questions.slice(); qs = buildShuffledQuestions(cfg.questions, setId + "|" + name.toLowerCase() + "|" + cls); done = false; readOnlySet = false; snaps = 0; tabs = 0;
-    draft = []; locked = []; idx = 0;
+    setId = cfg.setId; origQs = cfg.questions.slice();
+    qs = buildShuffledQuestions(cfg.questions, setId + "|" + name.toLowerCase() + "|" + cls);
+    done = false; readOnlySet = false; snaps = 0; tabs = 0; draft = []; locked = []; idx = 0;
     attemptId = devId + "_" + name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
-    $("snapLbl").textContent = "Snaps: 0"; $("tabLbl").textContent = "Tabs: 0";
+    if ($("snapLbl")) $("snapLbl").textContent = "Snaps: 0";
+    if ($("tabLbl")) $("tabLbl").textContent = "Tabs: 0";
     setSaveBadge("Syncing...");
     var pHash = startPhotoHash || hashDataUrl(startPhoto);
-    fetch("/api/progress/get", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId, sharedDeviceId: devId, photoHash: pHash })
-    })
+    fetch("/api/progress/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId, sharedDeviceId: devId, photoHash: pHash }) })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (p) { setSaveBadge("Synced"); enterExam(p, cfg); })
       .catch(function () { setSaveBadge("Offline"); enterExam(null, cfg); });
   }
 
   function openConfirmSubmit() {
-    var cnt = 0;
-    for (var i = 0; i < qs.length; i++) if (locked[i] !== undefined && locked[i] !== null) cnt++;
-    $("confirmText").textContent = cnt + " of " + qs.length + " questions locked. Submit final test?";
-    $("confirmModal").className = "modal-bg open";
+    var cnt = 0; for (var i = 0; i < qs.length; i++) if (locked[i] !== undefined && locked[i] !== null) cnt++;
+    if ($("confirmText")) $("confirmText").textContent = cnt + " of " + qs.length + " questions locked. Submit final test?";
+    if ($("confirmModal")) $("confirmModal").className = "modal-bg open";
   }
-  function closeConfirm() { $("confirmModal").className = "modal-bg"; }
+  function closeConfirm() { if ($("confirmModal")) $("confirmModal").className = "modal-bg"; }
   function confirmSubmit() { closeConfirm(); finish(false); }
 
   function finish(auto) {
     done = true; clearInterval(timer); clearInterval(monTimer);
     if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
-    $("camVideo").className = "";
-    var name = (($("sName") && $("sName").value) || "").trim() || "Student", cls = $("sCls").value, ok = 0, cnt = 0;
-    var origLocked = [];
+    stopMicMonitor();
+    if ($("camVideo")) $("camVideo").className = "";
+    var name = (($("sName") && $("sName").value) || "").trim() || "Student", cls = ($("sCls") && $("sCls").value) || "Class 1", ok = 0, cnt = 0, origLocked = [];
     for (var i = 0; i < qs.length; i++) {
       if (locked[i] !== undefined && locked[i] !== null) {
-        cnt++;
-        if (Number(locked[i]) === Number(qs[i].ans)) ok++;
-        var origQIdx = (qs[i].origQIdx !== undefined) ? qs[i].origQIdx : i;
-        var origOptIdx = (qs[i].optOrigMap && qs[i].optOrigMap[locked[i]] !== undefined) ? qs[i].optOrigMap[locked[i]] : locked[i];
-        origLocked[origQIdx] = origOptIdx;
+        cnt++; if (Number(locked[i]) === Number(qs[i].ans)) ok++;
+        origLocked[(qs[i].origQIdx !== undefined) ? qs[i].origQIdx : i] = (qs[i].optOrigMap && qs[i].optOrigMap[locked[i]] !== undefined) ? qs[i].optOrigMap[locked[i]] : locked[i];
       }
     }
-    var tot = qs.length || 1, pct = Math.round((ok / tot) * 100);
-    var scoreStr = ok + "/" + tot, pctStr = pct + "%";
+    var tot = qs.length || 1, pct = Math.round((ok / tot) * 100), scoreStr = ok + "/" + tot, pctStr = pct + "%";
     setSaveBadge("Submitting...");
     fetch("/api/results", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: name, cls: cls, setId: setId, deviceId: attemptId || devId, sharedDeviceId: devId, photoHash: startPhotoHash || hashDataUrl(startPhoto || lastPhoto), photo: startPhoto || lastPhoto, lastCheckPhoto: lastPhoto || startPhoto, checksDone: snaps, tabSwitches: tabs, lockedCount: cnt, lockedAnswers: origLocked.length ? origLocked : locked, score: scoreStr, pct: pctStr, pctNum: pct, status: auto ? "Auto" : "Submitted" })
     }).then(function (r) { return r.json(); }).then(function (d) {
-      saveLocal(scoreStr, pctStr);
-      setSaveBadge("Submitted");
-      $("examBox").className = "hide"; $("startBox").className = "";
-      startPhoto = ""; lastPhoto = ""; startPhotoHash = ""; attemptId = ""; if ($("camPreview")) { $("camPreview").src = ""; $("camPreview").style.display = "none"; } if ($("camStatus")) $("camStatus").textContent = "Next student: Open camera & capture photo (or start if blocked).";
-      $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + ").") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
+      saveLocal(scoreStr, pctStr); setSaveBadge("Submitted");
+      if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = "";
+      startPhoto = ""; lastPhoto = ""; startPhotoHash = ""; attemptId = "";
+      if ($("camPreview")) { $("camPreview").src = ""; $("camPreview").style.display = "none"; }
+      if ($("camStatus")) $("camStatus").textContent = "Next student: Open camera & capture photo (or start if blocked).";
+      if ($("sOut")) $("sOut").textContent = d.duplicate ? ("Already submitted (" + scoreStr + ").") : (name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")");
       loadPortal();
     }).catch(function () {
-      saveLocal(scoreStr, pctStr);
-      setSaveBadge("Saved Local");
-      $("examBox").className = "hide"; $("startBox").className = "";
-      $("sOut").textContent = name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")";
+      saveLocal(scoreStr, pctStr); setSaveBadge("Saved Local");
+      if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = "";
+      if ($("sOut")) $("sOut").textContent = name + " (" + cls + ") — " + scoreStr + " (" + pctStr + ")";
     });
   }
 
@@ -764,253 +681,107 @@ window.onerror = function (msg, _src, line) {
     if (done) return;
     if (readOnlySet) {
       if (idx < qs.length - 1) { idx++; renderQ(); }
-      else { $("examBox").className = "hide"; $("startBox").className = ""; $("sOut").textContent = "Set locked hai — naya answer nahi de sakte."; }
+      else { if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = ""; if ($("sOut")) $("sOut").textContent = "Set locked hai — naya answer nahi de sakte."; }
       return;
     }
     submitCurrentAnswer();
   }
-
-  function exitView() {
-    $("examBox").className = "hide"; $("startBox").className = "";
-    $("sOut").textContent = "Set locked hai — wapas join karne par bhi answer change nahi hoga.";
-  }
+  function exitView() { if ($("examBox")) $("examBox").className = "hide"; if ($("startBox")) $("startBox").className = ""; if ($("sOut")) $("sOut").textContent = "Set locked hai — wapas join karne par bhi answer change nahi hoga."; }
 
   function showResultDetail(rowIdx) {
-    var r = RESULTS[rowIdx];
-    if (!r || !$("resDetail")) return;
-    var cls = r.cls || "Class 1";
-    var cfg = getCfg(cls);
-    var qList = Array.isArray(cfg.questions) ? cfg.questions : [];
-    var ansArr = Array.isArray(r.lockedAnswers) ? r.lockedAnswers : [];
+    var r = RESULTS[rowIdx]; if (!r || !$("resDetail")) return;
+    var cls = r.cls || "Class 1", cfg = getCfg(cls), qList = Array.isArray(cfg.questions) ? cfg.questions : [], ansArr = Array.isArray(r.lockedAnswers) ? r.lockedAnswers : [];
     var photoHtml = (r.photo ? "<img class='thumb' src='" + r.photo + "' alt='Start photo'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "' alt='Last check'/>" : "");
     var html = "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><div><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong><div style='margin-top:6px'>" + (photoHtml || "No photo") + "</div></div><button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
-    if (!qList.length) {
-      html += "<div style='margin-top:8px;color:#cbd5e1'>Question set details unavailable.</div>";
-    } else {
-      html += qList.map(function (q, i) {
-        var picked = ansArr[i];
-        var ok = picked !== undefined && picked !== null && Number(picked) === Number(q.ans);
-        var pickedTxt = (picked !== undefined && picked !== null && q.options[picked] !== undefined) ? q.options[picked] : "Not locked";
-        var rightTxt = q.options[q.ans] !== undefined ? q.options[q.ans] : "-";
-        return "<div style='margin-top:8px;padding-top:8px;border-top:1px solid rgba(186,230,253,.15)'>" +
-          "<div><strong>Q" + (i + 1) + ".</strong> " + q.q + "</div>" +
-          "<div class='" + (ok ? "oktxt" : "badtxt") + "'>Locked: " + pickedTxt + " | Correct: " + rightTxt + "</div></div>";
-      }).join("");
-    }
-    $("resDetail").innerHTML = html;
-    $("resDetail").className = "detail";
+    html += qList.length ? qList.map(function (q, i) {
+      var picked = ansArr[i], ok = picked !== undefined && picked !== null && Number(picked) === Number(q.ans);
+      var pickedTxt = (picked !== undefined && picked !== null && q.options[picked] !== undefined) ? q.options[picked] : "Not locked";
+      var rightTxt = q.options[q.ans] !== undefined ? q.options[q.ans] : "-";
+      return "<div style='margin-top:8px;padding-top:8px;border-top:1px solid rgba(186,230,253,.15)'><div><strong>Q" + (i + 1) + ".</strong> " + q.q + "</div><div class='" + (ok ? "oktxt" : "badtxt") + "'>Locked: " + pickedTxt + " | Correct: " + rightTxt + "</div></div>";
+    }).join("") : "<div style='margin-top:8px;color:#cbd5e1'>Question set details unavailable.</div>";
+    $("resDetail").innerHTML = html; $("resDetail").className = "detail";
   }
   function hideDetail() { if ($("resDetail")) $("resDetail").className = "detail hide"; }
 
   function renderResults() {
-    var clsFilter = ($("fCls") && $("fCls").value) || "";
-    var nameFilter = (($("fName") && $("fName").value) || "").trim().toLowerCase();
-    var filtered = RESULTS.filter(function (r) {
-      if (clsFilter && r.cls !== clsFilter) return false;
-      if (nameFilter && String(r.name || "").toLowerCase().indexOf(nameFilter) === -1) return false;
-      return true;
-    });
+    if (!$("resWrap")) return;
+    var clsFilter = ($("fCls") && $("fCls").value) || "", nameFilter = (($("fName") && $("fName").value) || "").trim().toLowerCase();
+    var filtered = RESULTS.filter(function (r) { return (!clsFilter || r.cls === clsFilter) && (!nameFilter || String(r.name || "").toLowerCase().indexOf(nameFilter) !== -1); });
     $("resWrap").innerHTML = filtered.length
-      ? "<table><tr><th>Photos</th><th>Name</th><th>Class</th><th>Score</th><th>Tabs</th></tr>" +
-        filtered.map(function (r) {
+      ? "<table><tr><th>Photos</th><th>Name</th><th>Class</th><th>Score</th><th>Tabs</th></tr>" + filtered.map(function (r) {
           var realIdx = RESULTS.indexOf(r);
           var imgs = (r.photo ? "<img class='thumb' src='" + r.photo + "'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "'/>" : "");
           return "<tr class='clickrow' onclick='MC.showDetail(" + realIdx + ")'><td>" + (imgs || "-") + "</td><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.tabSwitches || 0) + "</td></tr>";
         }).join("") + "</table><div style='font-size:11.5px;color:#94a3b8;margin-top:4px'>Tap any row for answer breakdown.</div>"
       : "<div style='margin-top:8px;color:#cbd5e1'>No matching results.</div>";
   }
-
-  function loadResults() {
-    fetch("/api/results").then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
-      RESULTS = Array.isArray(rows) ? rows : [];
-      renderResults();
-    }).catch(function () {});
-  }
-
-  function insertSampleJson() {
-    if ($("cJson")) $("cJson").value = JSON.stringify(NO_QUESTIONS_JSON, null, 2);
-  }
-
+  function loadResults() { fetch("/api/results").then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) { RESULTS = Array.isArray(rows) ? rows : []; renderResults(); }).catch(function () {}); }
+  function insertSampleJson() { if ($("cJson")) $("cJson").value = JSON.stringify(NO_QUESTIONS_JSON, null, 2); }
   function unlock() {
     fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value.trim() }) })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
+      .then(function (r) { return r.json(); }).then(function (d) {
         if (!d.ok) return alert("Wrong password");
-        $("lockBox").className = "hide"; $("panelBox").className = "";
-        loadResults();
+        if ($("lockBox")) $("lockBox").className = "hide"; if ($("panelBox")) $("panelBox").className = ""; loadResults();
       }).catch(function () { alert("Auth error"); });
   }
-  function saveNotice() {
-    fetch("/api/notice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notice: $("nInput").value }) }).then(function () { alert("Saved"); loadPortal(); });
-  }
+  function saveNotice() { fetch("/api/notice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notice: $("nInput").value }) }).then(function () { alert("Saved"); loadPortal(); }); }
   function publish() {
     var parsed; try { parsed = JSON.parse($("cJson").value); } catch (e) { return alert("Invalid JSON: " + e.message); }
     var list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : []);
     if (!list.length) return alert("No Questions available — upload at least 1 question in JSON.");
     var targetCls = String(($("cCls") && $("cCls").value) || "").trim();
     var payload = { cls: targetCls, uploadedByTeacher: true, setId: "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now(), title: ($("cTitle") && $("cTitle").value) || ("Sunday Assessment (" + targetCls + ")"), minutes: Number(($("cMin") && $("cMin").value) || 5), questions: list };
-    PUBLISHED_CLASSES = {};
-    PUBLISHED_CLASSES[targetCls] = payload.setId;
-    savePubMap();
-    CFGS = {};
-    CFGS[targetCls] = payload;
+    PUBLISHED_CLASSES = {}; PUBLISHED_CLASSES[targetCls] = payload.setId; savePubMap();
+    CFGS = {}; CFGS[targetCls] = payload;
     fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
-      .then(function (r) {
-        if (!r.ok) throw new Error("Server status " + r.status);
-        return r.json().catch(function () { return {}; });
-      })
-      .then(function () {
-        alert("Published for " + targetCls + " (" + list.length + " questions)");
-        loadPortal();
-      })
-      .catch(function (err) {
-        alert("Publish failed: " + (err && err.message ? err.message : "Network error"));
-      });
+      .then(function (r) { if (!r.ok) throw new Error("Server status " + r.status); return r.json().catch(function () { return {}; }); })
+      .then(function () { alert("Published for " + targetCls + " (" + list.length + " questions)"); loadPortal(); })
+      .catch(function (err) { alert("Publish failed: " + (err && err.message ? err.message : "Network error")); });
   }
   function resetAll() {
     fetch("/api/results", { method: "DELETE" }).then(function () {
       try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("mc_snap_") === 0 || k.indexOf("mc_stu_") === 0 || k.indexOf("mc_face_") === 0) localStorage.removeItem(k); }); } catch (e) {}
-      hideDetail();
-      loadResults(); loadPortal();
+      hideDetail(); loadResults(); loadPortal();
     });
   }
 
-  function requestExamFullscreen() {
-    try {
-      var el = document.documentElement;
-      if (!document.fullscreenElement && el.requestFullscreen) {
-        el.requestFullscreen().catch(function () {});
-      }
-    } catch (e) {}
-  }
-  function reenterFullscreen() {
-    requestExamFullscreen();
-    if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay";
-  }
-  function startMicMonitor() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    navigator.mediaDevices.getUserMedia({ audio: true, video: false })
-      .then(function (ms) {
-        micStream = ms;
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        micAudioCtx = new AC();
-        var srcNode = micAudioCtx.createMediaStreamSource(ms);
-        micAnalyser = micAudioCtx.createAnalyser();
-        micAnalyser.fftSize = 256;
-        srcNode.connect(micAnalyser);
-      })
-      .catch(function () {});
-  }
-  function stopMicMonitor() {
-    try { if (micStream) micStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-    try { if (micAudioCtx) micAudioCtx.close(); } catch (e) {}
-    micStream = null; micAudioCtx = null; micAnalyser = null;
-  }
-  function checkMicNoise() {
-    if (!micAnalyser || done || readOnlySet) return;
-    try {
-      var buf = new Uint8Array(micAnalyser.frequencyBinCount);
-      micAnalyser.getByteFrequencyData(buf);
-      var sum = 0;
-      for (var i = 0; i < buf.length; i++) sum += buf[i];
-      var avg = sum / buf.length;
-      if (avg > 55) {
-        voiceAlerts++;
-        if (voiceAlerts % 3 === 0) {
-          logCheatAlert("Aawaz / kisi se baat karne ki aawaz detect hui", true);
-        } else if ($("warnBar")) {
-          $("warnBar").style.display = "block";
-          $("warnBar").textContent = "Audio Alert: Aawaz/whisper detect hui — exam mein silent rahein.";
-        }
-      }
-    } catch (e) {}
-  }
-  function logCheatAlert(reason, countStrike) {
-    if (done || readOnlySet || !$("examBox") || $("examBox").className.indexOf("hide") !== -1) return;
-    tabs++;
-    if (countStrike !== false) {
-      strikes++;
-      if ($("strikeLbl")) $("strikeLbl").textContent = "Strikes: " + strikes + "/" + MAX_STRIKES;
-    }
-    if ($("tabLbl")) $("tabLbl").textContent = "Tabs: " + tabs;
-    if ($("warnBar")) {
-      $("warnBar").style.display = "block";
-      $("warnBar").textContent = "Warning: " + reason + " (Strikes: " + strikes + "/" + MAX_STRIKES + ").";
-    }
-    try {
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("Mindset Classes Alert", { body: reason + " (Strikes: " + strikes + "/" + MAX_STRIKES + ")" });
-      }
-    } catch (e) {}
-    if (strikes >= MAX_STRIKES) {
-      if ($("fsLockOverlay")) $("fsLockOverlay").className = "lock-overlay";
-      finish(true);
-    } else if ($("fsLockOverlay")) {
-      if ($("fsLockMsg")) $("fsLockMsg").textContent = reason + " — Strike " + strikes + "/" + MAX_STRIKES + ". 3 strikes par test auto-submit ho jayega.";
-      $("fsLockOverlay").className = "lock-overlay open";
-    }
-  }
-  document.addEventListener("visibilitychange", function () {
-    if (document.hidden) logCheatAlert("Tab switch / app background detected", true);
-  });
-  window.addEventListener("blur", function () {
-    logCheatAlert("Browser window focus lost (possible search/external app)", true);
-  });
-  document.addEventListener("fullscreenchange", function () {
-    if (!document.fullscreenElement && !done && !readOnlySet && snaps > 0 && $("examBox") && $("examBox").className.indexOf("hide") === -1) {
-      logCheatAlert("Fullscreen exit kiya gaya", true);
-    }
-  });
-  document.addEventListener("contextmenu", function (e) {
-    if (!done && !readOnlySet && $("examBox") && $("examBox").className.indexOf("hide") === -1) e.preventDefault();
-  });
-  document.addEventListener("copy", function (e) {
-    if (!done && !readOnlySet && $("examBox") && $("examBox").className.indexOf("hide") === -1) {
-      e.preventDefault();
-      logCheatAlert("Copy attempt blocked", false);
-    }
-  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) logCheatAlert("Tab switch / app background detected", true); });
+  window.addEventListener("blur", function () { logCheatAlert("Browser window focus lost", true); });
+  document.addEventListener("contextmenu", function (e) { if (!done && !readOnlySet && $("examBox") && $("examBox").className.indexOf("hide") === -1) e.preventDefault(); });
+  document.addEventListener("copy", function (e) { if (!done && !readOnlySet && $("examBox") && $("examBox").className.indexOf("hide") === -1) { e.preventDefault(); logCheatAlert("Copy attempt blocked", false); } });
   document.addEventListener("keydown", function (e) {
     if (done || readOnlySet || !$("examBox") || $("examBox").className.indexOf("hide") !== -1) return;
     if (e.key === "F12" || (e.ctrlKey && e.shiftKey && (e.key === "I" || e.key === "J" || e.key === "C")) || (e.ctrlKey && (e.key === "u" || e.key === "c" || e.key === "v"))) {
-      e.preventDefault();
-      logCheatAlert("Restricted shortcut (" + e.key + ") blocked", false);
+      e.preventDefault(); logCheatAlert("Restricted shortcut (" + e.key + ") blocked", false);
     }
   });
   window.addEventListener("online", pingHealth);
   window.addEventListener("offline", pingHealth);
 
   window.MC = {
-    tab: tab, sync: sync, openCam: openCam, snap: snap, start: start,
-    selectOpt: selectOpt, jumpQ: jumpQ, nextOrSubmit: nextOrSubmit,
-    openConfirmSubmit: openConfirmSubmit, closeConfirm: closeConfirm, confirmSubmit: confirmSubmit,
-    exitView: exitView, reenterFullscreen: reenterFullscreen, unlock: unlock, saveNotice: saveNotice,
-    insertSampleJson: insertSampleJson, publish: publish,
-    renderResults: renderResults, showDetail: showResultDetail, hideDetail: hideDetail, resetAll: resetAll
+    tab: tab, sync: sync, openCam: openCam, snap: snap, start: start, selectOpt: selectOpt, jumpQ: jumpQ, nextOrSubmit: nextOrSubmit,
+    openConfirmSubmit: openConfirmSubmit, closeConfirm: closeConfirm, confirmSubmit: confirmSubmit, exitView: exitView,
+    reenterFullscreen: reenterFullscreen, unlock: unlock, saveNotice: saveNotice, insertSampleJson: insertSampleJson,
+    publish: publish, renderResults: renderResults, showDetail: showResultDetail, hideDetail: hideDetail, resetAll: resetAll
   };
 
   pingHealth();
-  setTimeout(function(){ pingHealth(); setInterval(pingHealth, 60000); }, Math.floor(Math.random()*6000));
+  setTimeout(function () { pingHealth(); setInterval(pingHealth, 60000); }, Math.floor(Math.random() * 6000));
   loadPortal();
 
   (function ensureBg() {
-    var candidates = ["/galaxy.jpg", "./galaxy.jpg", "/bg.jpg", "/background.jpg", "/galaxy.png", "/bg.png"];
-    var idxBg = 0;
+    var candidates = ["/galaxy.jpg", "./galaxy.jpg", "/bg.jpg", "/background.jpg", "/galaxy.png", "/bg.png"], idxBg = 0;
     function tryNext() {
       if (idxBg >= candidates.length) return;
-      var u = candidates[idxBg++];
-      var img = new Image();
+      var u = candidates[idxBg++], img = new Image();
       img.onload = function () {
-        document.body.style.backgroundImage =
-          "url('" + u + "?v=" + Date.now() + "')";
+        document.body.style.backgroundImage = "url('" + u + "?v=" + Date.now() + "')";
         document.body.style.backgroundSize = "cover";
         document.body.style.backgroundPosition = "center";
         document.body.style.backgroundRepeat = "no-repeat";
         document.body.style.backgroundAttachment = "fixed";
       };
-      img.onerror = tryNext;
-      img.src = u;
+      img.onerror = tryNext; img.src = u;
     }
     tryNext();
   })();
