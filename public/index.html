@@ -339,8 +339,7 @@ window.onerror = function (msg, _src, line) {
         CFGS = {};
         Object.keys(rawCfgs).forEach(function (k) {
           var v = rawCfgs[k];
-          var isExplicit = !!(v && typeof v === "object" && (v.uploadedByTeacher === true || String(v.setId || "").indexOf("set_") === 0));
-          if (isExplicit && Array.isArray(v.questions) && v.questions.length) {
+          if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
             var normCls = String(v.cls || k || "").trim();
             CFGS[normCls] = Object.assign({}, v, { cls: normCls });
           }
@@ -523,10 +522,38 @@ window.onerror = function (msg, _src, line) {
     var cls = ($("sCls") && $("sCls").value) || "Class 1";
     var cfg = getCfg(cls);
     if (!Array.isArray(cfg.questions) || !cfg.questions.length) {
-      if ($("sOut")) $("sOut").textContent = cls + " ke liye abhi koi questions upload nahi hue hain.";
-      alert(cls + " ke liye abhi koi questions upload nahi hue hain.");
+      if ($("sOut")) $("sOut").textContent = cls + " ke liye questions check ho rahe hain...";
+      fetch("/api/portal?t=" + Date.now(), { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d && d.configs) {
+            var rawCfgs = d.configs || {};
+            CFGS = {};
+            Object.keys(rawCfgs).forEach(function (k) {
+              var v = rawCfgs[k];
+              if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
+                var normCls = String(v.cls || k || "").trim();
+                CFGS[normCls] = Object.assign({}, v, { cls: normCls });
+              }
+            });
+            cfg = getCfg(cls);
+          }
+          if (!Array.isArray(cfg.questions) || !cfg.questions.length) {
+            if ($("sOut")) $("sOut").textContent = cls + " ke liye abhi koi questions upload nahi hue hain.";
+            alert(cls + " ke liye abhi koi questions upload nahi hue hain.");
+            return;
+          }
+          startWithCfg(name, cls, cfg);
+        })
+        .catch(function () {
+          if ($("sOut")) $("sOut").textContent = cls + " ke liye abhi koi questions upload nahi hue hain.";
+          alert(cls + " ke liye abhi koi questions upload nahi hue hain.");
+        });
       return;
     }
+    startWithCfg(name, cls, cfg);
+  }
+  function startWithCfg(name, cls, cfg) {
     if ($("sOut")) $("sOut").textContent = "";
     setId = cfg.setId; qs = cfg.questions; done = false; readOnlySet = false; snaps = 0; tabs = 0;
     draft = []; locked = []; idx = 0;
@@ -667,10 +694,21 @@ window.onerror = function (msg, _src, line) {
   function publish() {
     var list; try { list = JSON.parse($("cJson").value); } catch (e) { return alert("Invalid JSON: " + e.message); }
     if (!Array.isArray(list) || !list.length) return alert("JSON must be a non-empty array.");
-    var targetCls = $("cCls").value;
-    var payload = { cls: targetCls, uploadedByTeacher: true, setId: "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now(), title: $("cTitle").value, minutes: Number($("cMin").value || 5), questions: list };
+    var targetCls = String(($("cCls") && $("cCls").value) || "").trim();
+    var payload = { cls: targetCls, uploadedByTeacher: true, setId: "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now(), title: ($("cTitle") && $("cTitle").value) || ("Sunday Assessment (" + targetCls + ")"), minutes: Number(($("cMin") && $("cMin").value) || 5), questions: list };
     CFGS[targetCls] = payload;
-    fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function () { alert("Published for " + targetCls); loadPortal(); });
+    fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+      .then(function (r) {
+        if (!r.ok) throw new Error("Server status " + r.status);
+        return r.json().catch(function () { return {}; });
+      })
+      .then(function () {
+        alert("Published for " + targetCls + " (" + list.length + " questions)");
+        loadPortal();
+      })
+      .catch(function (err) {
+        alert("Publish failed: " + (err && err.message ? err.message : "Network error"));
+      });
   }
   function resetAll() {
     fetch("/api/results", { method: "DELETE" }).then(function () {
