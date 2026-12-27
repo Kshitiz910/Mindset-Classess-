@@ -63,7 +63,7 @@
       </div>
     </div>
 
-    <div class="notice" id="noticeBar">Loading notice...</div>
+    <div class="notice" id="noticeBar">Welcome to Mindset Classes!</div>
 
     <div class="tabs">
       <button type="button" class="tab active" id="tStu" onclick="tab('stu')">Student Test</button>
@@ -184,7 +184,7 @@
 const CLASSES = ["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
 let CFGS = {}, LEADER = [], RESULTS_CACHE = [], timerId = null, checkId = null, deadline = 0;
 let activeQs = [], curIdx = 0, lockedAnswers = [], submitting = false, activeSetId = "", activeSubject = "General", activeNeg = 0;
-let camStream = null, capturedPhoto = "", latestCheckPhoto = "", checksDone = 0, faceAlerts = 0, tabSwitches = 0;
+let camStream = null, capturedPhoto = "", latestCheckPhoto = "", checksDone = 0, faceAlerts = 0, tabSwitches = 0, noticeDirty = false;
 
 const DEVICE_ID = (function () {
   try { let id = localStorage.getItem("mc_device_id"); if (!id) { id = "dev_" + Math.random().toString(36).slice(2) + "_" + Date.now(); localStorage.setItem("mc_device_id", id); } return id; } catch (e) { return "dev_fb"; }
@@ -198,10 +198,11 @@ function fillSelects() {
 }
 
 function tab(w) {
-  for (const [k, v] of [["tStu","stuView"],["tLead","leadView"],["tEnq","enqView"],["tTea","teaView"]]) {
+  const map = [["tStu","stuView","stu"],["tLead","leadView","lead"],["tEnq","enqView","enq"],["tTea","teaView","tea"]];
+  for (const [k, v, id] of map) {
     const b = document.getElementById(k), pane = document.getElementById(v);
-    if (b) b.classList.toggle("active", v === w + "View");
-    if (pane) pane.classList.toggle("hide", v !== w + "View");
+    if (b) b.classList.toggle("active", w === id);
+    if (pane) pane.classList.toggle("hide", w !== id);
   }
   if (w === "lead") loadPortal();
   if (w === "tea" && !document.getElementById("panelBox").classList.contains("hide")) { loadResults(); loadEnquiries(); }
@@ -209,17 +210,22 @@ function tab(w) {
 
 async function loadPortal() {
   try {
-    const r = await fetch("/api/portal");
-    if (!r.ok) return;
+    const r = await fetch("/api/portal?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("portal " + r.status);
     const d = await r.json();
     CFGS = d.configs || {};
     LEADER = d.leaderboard || [];
-    document.getElementById("noticeBar").textContent = "Notice: " + (d.notice || "");
+    const nb = document.getElementById("noticeBar");
+    if (nb) nb.textContent = "Notice: " + (d.notice || "Welcome to Mindset Classes!");
     const nIn = document.getElementById("nInput");
-    if (nIn && !nIn.matches(":focus")) nIn.value = d.notice || "";
+    if (nIn && !noticeDirty) nIn.value = d.notice || "";
     renderLeaderboard();
-  } catch (e) {}
-  syncPreview(); fillCfg();
+  } catch (e) {
+    const nb = document.getElementById("noticeBar");
+    if (nb && nb.textContent === "Welcome to Mindset Classes!") nb.textContent = "Notice: Server waking up... tap reload if needed.";
+  }
+  syncPreview();
+  fillCfg();
 }
 
 function renderLeaderboard() {
@@ -231,14 +237,14 @@ function renderLeaderboard() {
 }
 
 function syncPreview() {
-  const c = document.getElementById("sCls").value || "Class 1";
+  const c = (document.getElementById("sCls") && document.getElementById("sCls").value) || "Class 1";
   const cfg = CFGS[c];
   document.getElementById("sTitle").textContent = (cfg && cfg.title) || ("Sunday Assessment (" + c + ")");
   document.getElementById("sMeta").textContent = cfg ? ("Subject: " + (cfg.subject || "General") + " • " + (cfg.chapters || "") + " • " + (cfg.minutes || 5) + " min" + (cfg.negativeMark ? " • Neg: -" + cfg.negativeMark : "")) : "";
 }
 
 function fillCfg() {
-  const c = document.getElementById("cCls").value || "Class 1";
+  const c = (document.getElementById("cCls") && document.getElementById("cCls").value) || "Class 1";
   const cfg = CFGS[c] || { title: "", subject: "General", minutes: 5, negativeMark: 0, shuffle: true, showReview: true, questions: [] };
   document.getElementById("cTitle").value = cfg.title || "";
   document.getElementById("cSub").value = cfg.subject || "General";
@@ -334,15 +340,4 @@ async function startTest() {
   const name = document.getElementById("sName").value.trim();
   if (!name) return alert("Enter name");
   if (!capturedPhoto) return alert("Capture photo first");
-  const cls = document.getElementById("sCls").value;
-  const cfg = CFGS[cls];
-  if (!cfg || !cfg.questions || !cfg.questions.length) return alert("No questions");
-
-  activeSetId = cfg.setId || "";
-  activeSubject = cfg.subject || "General";
-  activeNeg = Number(cfg.negativeMark || 0);
-  activeQs = prepareQuestions(cfg);
-
-  const pRes = await fetch("/api/progress/get", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const cls = document.ge
