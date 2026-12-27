@@ -196,8 +196,17 @@ window.onerror = function (msg, _src, line) {
 };
 
 (function () {
-  var FALLBACK_QS = [];
-  var CFGS = {}, RESULTS = [], qs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
+  var NO_QUESTIONS_JSON = { status: "empty", message: "No Questions available", questions: [] };
+  var FALLBACK_QS = NO_QUESTIONS_JSON.questions;
+  var CFGS = {}, PUBLISHED_CLASSES = {}, RESULTS = [], qs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
+  try {
+    var savedPub = JSON.parse(localStorage.getItem("mc_pub_classes") || "{}");
+    if (savedPub && typeof savedPub === "object") PUBLISHED_CLASSES = savedPub;
+  } catch (e) {}
+  function normClsKey(cls) { return String(cls || "").trim(); }
+  function savePubMap() {
+    try { localStorage.setItem("mc_pub_classes", JSON.stringify(PUBLISHED_CLASSES)); } catch (e) {}
+  }
   var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, setId = "", done = false, readOnlySet = false, attemptId = "";
   var devId = "dev_" + Math.random().toString(36).slice(2);
   try { devId = localStorage.getItem("mc_dev") || devId; localStorage.setItem("mc_dev", devId); } catch (e) {}
@@ -256,12 +265,14 @@ window.onerror = function (msg, _src, line) {
   }
 
   function getCfg(cls) {
-    var key = String(cls || "").trim();
-    var c = CFGS && (CFGS[key] || CFGS[key.toLowerCase()]);
-    if (c && Array.isArray(c.questions) && c.questions.length) {
-      return Object.assign({}, c, { setId: c.setId || ("cls_" + key.replace(/\s+/g, "_").toLowerCase()) });
+    var key = normClsKey(cls);
+    var c = CFGS && CFGS[key];
+    var allowedSetId = PUBLISHED_CLASSES && PUBLISHED_CLASSES[key];
+    var valid = !!(c && Array.isArray(c.questions) && c.questions.length && normClsKey(c.cls || key) === key);
+    if (valid && allowedSetId) {
+      return Object.assign({}, c, { cls: key, setId: allowedSetId });
     }
-    return { setId: "empty_" + key.replace(/\s+/g, "_").toLowerCase(), title: "Sunday Assessment (" + key + ")", minutes: 5, questions: [] };
+    return { setId: "empty_" + key.replace(/\s+/g, "_").toLowerCase(), title: "Sunday Assessment (" + key + ")", minutes: 5, message: "No Questions available", questions: [] };
   }
 
   var startPhotoHash = "";
@@ -313,8 +324,8 @@ window.onerror = function (msg, _src, line) {
     if ($("cTitle")) $("cTitle").value = ccfg.title || ("Sunday Assessment (" + cc + ")");
     if ($("cMin")) $("cMin").value = ccfg.minutes || 5;
     if ($("cJson") && (!document.activeElement || document.activeElement.id !== "cJson")) {
-      var hasPublished = !!(CFGS && (CFGS[cc] || CFGS[cc.toLowerCase()]) && Array.isArray(ccfg.questions) && ccfg.questions.length);
-      $("cJson").value = hasPublished ? JSON.stringify(ccfg.questions, null, 2) : "";
+      var hasPublished = !!(CFGS && CFGS[cc] && Array.isArray(ccfg.questions) && ccfg.questions.length);
+      $("cJson").value = hasPublished ? JSON.stringify(ccfg.questions, null, 2) : JSON.stringify(NO_QUESTIONS_JSON, null, 2);
     }
   }
 
@@ -340,10 +351,17 @@ window.onerror = function (msg, _src, line) {
         Object.keys(rawCfgs).forEach(function (k) {
           var v = rawCfgs[k];
           if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
-            var normCls = String(v.cls || k || "").trim();
-            CFGS[normCls] = Object.assign({}, v, { cls: normCls });
+            var normCls = normClsKey(v.cls || k);
+            if (!normCls) return;
+            if (v.cls && normClsKey(v.cls) !== normClsKey(k)) return;
+            var sid = v.setId || ("srv_" + normCls.replace(/\s+/g, "_").toLowerCase());
+            if (v.uploadedByTeacher === true || String(sid).indexOf("set_") === 0 || PUBLISHED_CLASSES[normCls]) {
+              CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid });
+              PUBLISHED_CLASSES[normCls] = sid;
+            }
           }
         });
+        savePubMap();
         if ($("noticeBar")) $("noticeBar").textContent = "Notice: " + (d.notice || "Welcome to Mindset Classes!");
         if ($("nInput") && !$("nInput").value) $("nInput").value = d.notice || "";
         var lb = d.leaderboard || [];
@@ -478,6 +496,7 @@ window.onerror = function (msg, _src, line) {
   function enterExam(p, cfg) {
     var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
     var curCls = ($("sCls") && $("sCls").value) || "Class 1";
+    var curHash = startPhotoHash || hashDataUrl(startPhoto);
     var loc = loadLocal(curName, curCls);
     var serverCompleted = !!(p && p.completed);
     var localCompleted = !!(loc && loc.completed);
@@ -532,22 +551,29 @@ window.onerror = function (msg, _src, line) {
             Object.keys(rawCfgs).forEach(function (k) {
               var v = rawCfgs[k];
               if (v && typeof v === "object" && Array.isArray(v.questions) && v.questions.length) {
-                var normCls = String(v.cls || k || "").trim();
-                CFGS[normCls] = Object.assign({}, v, { cls: normCls });
+                var normCls = normClsKey(v.cls || k);
+                if (!normCls) return;
+                if (v.cls && normClsKey(v.cls) !== normClsKey(k)) return;
+                var sid = v.setId || ("srv_" + normCls.replace(/\s+/g, "_").toLowerCase());
+                if (v.uploadedByTeacher === true || String(sid).indexOf("set_") === 0 || PUBLISHED_CLASSES[normCls]) {
+                  CFGS[normCls] = Object.assign({}, v, { cls: normCls, setId: sid });
+                  PUBLISHED_CLASSES[normCls] = sid;
+                }
               }
             });
+            savePubMap();
             cfg = getCfg(cls);
           }
           if (!Array.isArray(cfg.questions) || !cfg.questions.length) {
-            if ($("sOut")) $("sOut").textContent = cls + " ke liye abhi koi questions upload nahi hue hain.";
-            alert(cls + " ke liye abhi koi questions upload nahi hue hain.");
+            if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
+            alert("No Questions available (" + cls + ").");
             return;
           }
           startWithCfg(name, cls, cfg);
         })
         .catch(function () {
-          if ($("sOut")) $("sOut").textContent = cls + " ke liye abhi koi questions upload nahi hue hain.";
-          alert(cls + " ke liye abhi koi questions upload nahi hue hain.");
+          if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
+          alert("No Questions available (" + cls + ").");
         });
       return;
     }
@@ -676,7 +702,7 @@ window.onerror = function (msg, _src, line) {
   }
 
   function insertSampleJson() {
-    if ($("cJson")) $("cJson").value = JSON.stringify(FALLBACK_QS, null, 2);
+    if ($("cJson")) $("cJson").value = JSON.stringify(NO_QUESTIONS_JSON, null, 2);
   }
 
   function unlock() {
@@ -692,10 +718,15 @@ window.onerror = function (msg, _src, line) {
     fetch("/api/notice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notice: $("nInput").value }) }).then(function () { alert("Saved"); loadPortal(); });
   }
   function publish() {
-    var list; try { list = JSON.parse($("cJson").value); } catch (e) { return alert("Invalid JSON: " + e.message); }
-    if (!Array.isArray(list) || !list.length) return alert("JSON must be a non-empty array.");
+    var parsed; try { parsed = JSON.parse($("cJson").value); } catch (e) { return alert("Invalid JSON: " + e.message); }
+    var list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : []);
+    if (!list.length) return alert("No Questions available — upload at least 1 question in JSON.");
     var targetCls = String(($("cCls") && $("cCls").value) || "").trim();
     var payload = { cls: targetCls, uploadedByTeacher: true, setId: "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now(), title: ($("cTitle") && $("cTitle").value) || ("Sunday Assessment (" + targetCls + ")"), minutes: Number(($("cMin") && $("cMin").value) || 5), questions: list };
+    PUBLISHED_CLASSES = {};
+    PUBLISHED_CLASSES[targetCls] = payload.setId;
+    savePubMap();
+    CFGS = {};
     CFGS[targetCls] = payload;
     fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
       .then(function (r) {
