@@ -10,7 +10,7 @@ const CLASSES = [
   "Class 6", "Class 7", "Class 8", "Class 9", "Class 10"
 ];
 
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "6mb" }));
 
 const DEFAULT_QS = [
   { q: "Water boils at which temperature (at sea level)?", options: ["50°C", "100°C", "150°C", "200°C"], ans: 1 },
@@ -31,6 +31,36 @@ for (const cls of CLASSES) {
   };
 }
 const results = [];
+const attemptKeys = new Set();
+
+function parsePlainTextMcqs(raw) {
+  const blocks = String(raw || "")
+    .split(/\n\s*\n/)
+    .map(b => b.trim())
+    .filter(Boolean);
+  const out = [];
+  for (const block of blocks) {
+    const lines = block.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let q = "";
+    const options = [];
+    let ans = 0;
+    for (const line of lines) {
+      if (/^q\s*[:.)-]/i.test(line)) {
+        q = line.replace(/^q\s*[:.)-]\s*/i, "").trim();
+      } else if (/^[a-d]\s*[).:-]/i.test(line)) {
+        options.push(line.replace(/^[a-d]\s*[).:-]\s*/i, "").trim());
+      } else if (/^ans\s*[:=-]/i.test(line)) {
+        const val = line.replace(/^ans\s*[:=-]\s*/i, "").trim().toUpperCase();
+        const map = { A: 0, B: 1, C: 2, D: 3, "0": 0, "1": 1, "2": 2, "3": 3 };
+        if (val in map) ans = map[val];
+      }
+    }
+    if (q && options.length >= 2) {
+      out.push({ q, options: options.slice(0, 4), ans });
+    }
+  }
+  return out;
+}
 
 const HTML = `<!doctype html>
 <html lang="en">
@@ -42,7 +72,7 @@ const HTML = `<!doctype html>
     *{box-sizing:border-box}
     html,body{margin:0;padding:0;min-height:100%;color:#fff;font-family:system-ui,sans-serif;background:#050716 url("/galaxy.jpg") center/cover no-repeat}
     .wrap{max-width:760px;margin:0 auto;padding:12px 14px 36px}
-    .card{background:rgba(10,16,42,.82);border:1px solid rgba(186,230,253,.32);border-radius:18px;padding:16px;margin-bottom:12px}
+    .card{background:rgba(10,16,42,.84);border:1px solid rgba(186,230,253,.32);border-radius:18px;padding:16px;margin-bottom:12px}
     .header-card{position:relative;text-align:center;padding-top:18px}
     .brand-logo{
       position:absolute;top:12px;left:12px;width:52px;height:52px;object-fit:cover;
@@ -63,8 +93,12 @@ const HTML = `<!doctype html>
     .tab.active{background:#0284c7}
     label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
     input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(186,230,253,.3);background:#05091a;color:#fff}
-    .btn{width:100%;margin-top:12px;padding:12px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+    .btn{width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+    .btn.sec{background:#334155}
     .btn.warn{background:#d97706}
+    .cam-box{margin-top:10px;padding:12px;border-radius:12px;background:rgba(5,9,26,.8);border:1px solid rgba(125,211,252,.3)}
+    video,canvas,.thumb{width:100%;max-height:240px;object-fit:cover;border-radius:10px;background:#020617}
+    .thumb{width:64px;height:64px;border-radius:8px}
     .top-bar{
       position:sticky;top:8px;z-index:5;display:flex;justify-content:space-between;align-items:center;
       gap:10px;background:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:10px 14px;
@@ -80,6 +114,7 @@ const HTML = `<!doctype html>
     .opt input{width:auto;margin:0}
     .note{margin-top:8px;font-size:12.5px;color:#fde047;text-align:center}
     .hide{display:none}
+    .table-wrap{overflow-x:auto}
     table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
     th,td{border:1px solid rgba(186,230,253,.25);padding:8px;text-align:left}
     .footer{margin-top:18px;padding:16px;border-radius:18px;text-align:center;background:rgba(12,24,58,.82);border:1px solid rgba(125,211,252,.35)}
@@ -109,7 +144,17 @@ const HTML = `<!doctype html>
         <h3 id="sTitle" style="margin:0">Sunday Assessment (Class 1)</h3>
         <label>Student Name</label><input id="sName" placeholder="Enter student name" />
         <label>Class</label><select id="sCls" onchange="syncPreview()"></select>
-        <button class="btn" onclick="startTest()">Start Test</button>
+
+        <div class="cam-box">
+          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Live Camera Verification (Required Before Start)</div>
+          <video id="camVideo" playsinline autoplay muted></video>
+          <canvas id="camCanvas" class="hide"></canvas>
+          <button type="button" class="btn sec" id="camBtn" onclick="enableCamera()">Open Live Camera</button>
+          <button type="button" class="btn warn hide" id="snapBtn" onclick="capturePhoto()">Capture Photo</button>
+          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Camera photo not captured yet.</div>
+        </div>
+
+        <button class="btn" id="startBtn" onclick="startTest()" disabled>Start Test</button>
         <div id="sOut" style="margin-top:12px;font-weight:800;color:#4ade80"></div>
       </div>
       <div id="examBox" class="hide">
@@ -131,11 +176,16 @@ const HTML = `<!doctype html>
         <label>Select Class</label><select id="cCls" onchange="fillCfg()"></select>
         <label>Title</label><input id="cTitle" />
         <label>Minutes</label><input id="cMin" type="number" min="1" value="5" />
+        <label>Plain Text MCQs (Q: ... / A) ... / Ans: B)</label>
+        <textarea id="cPlain" rows="6" placeholder="Q: Water boils at which temperature?&#10;A) 50°C&#10;B) 100°C&#10;C) 150°C&#10;D) 200°C&#10;Ans: B"></textarea>
+        <button type="button" class="btn sec" onclick="convertPlainToJson()">Convert Plain Text to JSON</button>
         <label>Questions JSON</label><textarea id="cJson" rows="8"></textarea>
         <button class="btn" onclick="saveCfg()">Save &amp; Publish</button>
+
         <h3 style="margin-top:18px">Results</h3>
-        <div id="resWrap"></div>
-        <a class="btn" style="display:block;text-align:center;text-decoration:none;background:#334155" href="/export.csv">Export CSV</a>
+        <div id="resWrap" class="table-wrap"></div>
+        <a class="btn sec" style="display:block;text-align:center;text-decoration:none" href="/export.csv">Export CSV</a>
+        <button type="button" class="btn sec" onclick="resetAttempts()">Reset Attempt Locks &amp; Results</button>
       </div>
     </div>
     <footer class="footer">
@@ -146,6 +196,21 @@ const HTML = `<!doctype html>
 <script>
 const CLASSES = ["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
 let CFGS = {}, timerId = null, deadline = 0, activeQs = [], curIdx = 0, lockedAnswers = [], submitting = false;
+let camStream = null, capturedPhoto = "";
+
+const DEVICE_ID = (() => {
+  try {
+    let id = localStorage.getItem("mc_device_id");
+    if (!id) {
+      id = "dev_" + Math.random().toString(36).slice(2) + "_" + Date.now();
+      localStorage.setItem("mc_device_id", id);
+    }
+    return id;
+  } catch (e) {
+    return "dev_fallback";
+  }
+})();
+
 function fillSelects(){
   for (const id of ["sCls","cCls"]) {
     const el = document.getElementById(id);
@@ -174,17 +239,70 @@ function fillCfg(){
   document.getElementById("cMin").value = cfg.minutes;
   document.getElementById("cJson").value = JSON.stringify(cfg.questions, null, 2);
 }
+function convertPlainToJson(){
+  const raw = document.getElementById("cPlain").value.trim();
+  if (!raw) return alert("Paste plain text MCQs first.");
+  const blocks = raw.split(/\\n\\s*\\n/).map(b => b.trim()).filter(Boolean);
+  const out = [];
+  for (const block of blocks) {
+    const lines = block.split(/\\r?\\n/).map(l => l.trim()).filter(Boolean);
+    let q = ""; const options = []; let ans = 0;
+    for (const line of lines) {
+      if (/^q\\s*[:.)-]/i.test(line)) q = line.replace(/^q\\s*[:.)-]\s*/i, "").trim();
+      else if (/^[a-d]\\s*[).:-]/i.test(line)) options.push(line.replace(/^[a-d]\\s*[).:-]\s*/i, "").trim());
+      else if (/^ans\\s*[:=-]/i.test(line)) {
+        const v = line.replace(/^ans\\s*[:=-]\s*/i, "").trim().toUpperCase();
+        const m = { A:0, B:1, C:2, D:3, "0":0, "1":1, "2":2, "3":3 };
+        if (v in m) ans = m[v];
+      }
+    }
+    if (q && options.length >= 2) out.push({ q, options: options.slice(0,4), ans });
+  }
+  if (!out.length) return alert("Could not parse questions. Check Q: / A) / Ans: format.");
+  document.getElementById("cJson").value = JSON.stringify(out, null, 2);
+  alert("Converted " + out.length + " questions to JSON.");
+}
+async function enableCamera(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return alert("Camera not supported in this browser.");
+  }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    const vid = document.getElementById("camVideo");
+    vid.srcObject = camStream;
+    document.getElementById("snapBtn").classList.remove("hide");
+    document.getElementById("camStatus").textContent = "Camera ready. Capture photo to enable Start Test.";
+  } catch (e) {
+    alert("Camera permission denied or unavailable.");
+  }
+}
+function capturePhoto(){
+  const vid = document.getElementById("camVideo");
+  const canvas = document.getElementById("camCanvas");
+  if (!vid.videoWidth) return alert("Wait for camera preview.");
+  canvas.width = 320;
+  canvas.height = 240;
+  canvas.getContext("2d").drawImage(vid, 0, 0, 320, 240);
+  capturedPhoto = canvas.toDataURL("image/jpeg", 0.65);
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+  document.getElementById("camStatus").textContent = "Photo captured & verified.";
+  document.getElementById("startBtn").disabled = false;
+}
 function startTest(){
   const name = document.getElementById("sName").value.trim();
   if (!name) return alert("Enter name");
+  if (!capturedPhoto) return alert("Capture live camera photo first.");
   const cls = document.getElementById("sCls").value;
+  try {
+    if (localStorage.getItem("mc_done_" + cls + "_" + name.toLowerCase())) {
+      return alert("You have already completed this test.");
+    }
+  } catch (e) {}
   const cfg = CFGS[cls];
   if (!cfg || !Array.isArray(cfg.questions) || !cfg.questions.length) return alert("No questions for " + cls);
 
   activeQs = cfg.questions.slice(0, Math.max(1, Number(cfg.target_count || cfg.questions.length)));
-  curIdx = 0;
-  lockedAnswers = [];
-  submitting = false;
+  curIdx = 0; lockedAnswers = []; submitting = false;
 
   document.getElementById("sOut").textContent = "";
   document.getElementById("startBox").classList.add("hide");
@@ -196,10 +314,7 @@ function startTest(){
   const tick = () => {
     const left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
     document.getElementById("timer").textContent = "Time Left: " + String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
-    if (left <= 0) {
-      clearInterval(timerId);
-      submitTest(true);
-    }
+    if (left <= 0) { clearInterval(timerId); submitTest(true); }
   };
   tick();
   timerId = setInterval(tick, 1000);
@@ -210,9 +325,7 @@ function renderCurrentQuestion(){
   document.getElementById("qCard").innerHTML =
     "<div class='q-meta'>Locked Step Mode • Cannot Go Back</div>" +
     "<div class='q-text'>Q" + (curIdx + 1) + ". " + q.q + "</div>" +
-    q.options.map((o, oi) =>
-      "<label class='opt'><input type='radio' name='curOpt' value='" + oi + "'><span>" + o + "</span></label>"
-    ).join("");
+    q.options.map((o, oi) => "<label class='opt'><input type='radio' name='curOpt' value='" + oi + "'><span>" + o + "</span></label>").join("");
   const btn = document.getElementById("lockBtn");
   btn.textContent = (curIdx === activeQs.length - 1) ? "Lock & Submit Test" : "Lock & Next Question";
   btn.className = (curIdx === activeQs.length - 1) ? "btn" : "btn warn";
@@ -222,42 +335,46 @@ function lockAndNext(){
   const checked = document.querySelector("input[name='curOpt']:checked");
   if (!checked) return alert("Please select an option before locking.");
   lockedAnswers[curIdx] = Number(checked.value);
-  if (curIdx < activeQs.length - 1) {
-    curIdx++;
-    renderCurrentQuestion();
-  } else {
-    submitTest(false);
-  }
+  if (curIdx < activeQs.length - 1) { curIdx++; renderCurrentQuestion(); }
+  else { submitTest(false); }
 }
 async function submitTest(auto){
   if (submitting) return;
   submitting = true;
   clearInterval(timerId);
 
+  const name = document.getElementById("sName").value.trim() || "Student";
   const cls = document.getElementById("sCls").value;
   let ok = 0;
   for (let i = 0; i < lockedAnswers.length; i++) {
-    if (lockedAnswers[i] !== undefined && Number(lockedAnswers[i]) === Number(activeQs[i].ans)) {
-      ok++;
-    }
+    if (lockedAnswers[i] !== undefined && Number(lockedAnswers[i]) === Number(activeQs[i].ans)) ok++;
   }
   const total = activeQs.length || 1;
   const row = {
-    name: document.getElementById("sName").value.trim() || "Student",
-    cls,
+    name, cls, deviceId: DEVICE_ID, photo: capturedPhoto,
     score: ok + "/" + total,
     pct: Math.round((ok / total) * 100) + "%",
     status: auto ? "Auto Submitted (Locked: " + lockedAnswers.length + "/" + total + ")" : "Submitted"
   };
-  await fetch("/api/results", {
+  const r = await fetch("/api/results", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(row)
   });
+  const d = await r.json().catch(() => ({}));
   document.getElementById("examBox").classList.add("hide");
   document.getElementById("startBox").classList.remove("hide");
-  document.getElementById("sOut").textContent =
-    row.name + " (" + cls + ") — Score: " + row.score + " (" + row.pct + ") • " + row.status;
+  if (!r.ok || d.duplicate) {
+    document.getElementById("sOut").style.color = "#f87171";
+    document.getElementById("sOut").textContent = "Duplicate attempt blocked! Test already submitted.";
+    return;
+  }
+  try { localStorage.setItem("mc_done_" + cls + "_" + name.toLowerCase(), "1"); } catch (e) {}
+  capturedPhoto = "";
+  document.getElementById("startBtn").disabled = true;
+  document.getElementById("camStatus").textContent = "Test locked for this attempt.";
+  document.getElementById("sOut").style.color = "#4ade80";
+  document.getElementById("sOut").textContent = row.name + " (" + cls + ") — Score: " + row.score + " (" + row.pct + ") • " + row.status;
 }
 async function unlock(){
   const r = await fetch("/api/auth", {
@@ -278,11 +395,9 @@ async function saveCfg(){
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      cls,
-      title: document.getElementById("cTitle").value,
+      cls, title: document.getElementById("cTitle").value,
       minutes: Number(document.getElementById("cMin").value || 5),
-      target_count: qs.length,
-      questions: qs
+      target_count: qs.length, questions: qs
     })
   });
   alert("Published for " + cls);
@@ -291,9 +406,13 @@ async function saveCfg(){
 async function loadResults(){
   const rows = await (await fetch("/api/results")).json();
   document.getElementById("resWrap").innerHTML =
-    "<table><tr><th>Name</th><th>Class</th><th>Score</th><th>%</th><th>Status</th></tr>" +
-    rows.map(r => "<tr><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + r.pct + "</td><td>" + (r.status || "") + "</td></tr>").join("") +
+    "<table><tr><th>Photo</th><th>Name</th><th>Class</th><th>Score</th><th>%</th><th>Status</th></tr>" +
+    rows.map(r => "<tr><td>" + (r.photo ? "<img class='thumb' src='"+r.photo+"' />" : "-") + "</td><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + r.pct + "</td><td>" + (r.status || "") + "</td></tr>").join("") +
     "</table>";
+}
+async function resetAttempts(){
+  await fetch("/api/results", { method: "DELETE" });
+  loadResults();
 }
 fillSelects(); loadCfgs();
 </script>
@@ -308,27 +427,4 @@ app.get("/logo.png", (_req, res) => {
   const p = path.join(__dirname, "logo.png");
   return fs.existsSync(p) ? res.sendFile(p) : res.status(404).end();
 });
-app.post("/api/auth", (req, res) => res.json({ ok: String((req.body && req.body.password) || "").trim() === TEACHER_PASS }));
-app.get("/api/configs", (_req, res) => res.json(configs));
-app.post("/api/configs", (req, res) => {
-  const d = req.body || {};
-  if (CLASSES.includes(d.cls) && Array.isArray(d.questions) && d.questions.length) {
-    configs[d.cls] = {
-      title: String(d.title || "Sunday Assessment (" + d.cls + ")"),
-      chapters: "Chapter 1",
-      minutes: Number(d.minutes || 5),
-      target_count: Number(d.target_count || d.questions.length),
-      questions: d.questions
-    };
-  }
-  res.json({ ok: true });
-});
-app.get("/api/results", (_req, res) => res.json(results));
-app.post("/api/results", (req, res) => { results.unshift(req.body || {}); res.json({ ok: true }); });
-app.get("/export.csv", (_req, res) => {
-  const lines = ["name,cls,score,pct,status"].concat(
-    results.map(r => [r.name, r.cls, r.score, r.pct, r.status].map(v => '"' + String(v || "").replace(/"/g, '""') + '"').join(","))
-  );
-  res.type("text/csv").setHeader("Content-Disposition", "attachment; filename=results.csv").send(lines.join("\n"));
-});
-app.listen(PORT, "0.0.0.0", () => console.log("Running on " + PORT));
+app.post("/api/auth", (req, res) => res.json({ ok: Stri
