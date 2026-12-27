@@ -70,8 +70,9 @@ app.post("/api/results", (req, res) => {
 });
 app.delete("/api/results", (_req, res) => { results.length = 0; attemptKeys.clear(); res.json({ ok: true }); });
 app.get("/export.csv", (_req, res) => {
-  const lines = ["name,cls,score,pct,status"].concat(results.map(r => [r.name, r.cls, r.score, r.pct, r.status].map(v => '"' + String(v || "").replace(/"/g, '""') + '"').join(",")));
-  res.type("text/csv").setHeader("Content-Disposition", "attachment; filename=results.csv").send(lines.join("\n"));
+  const lines = ["name,cls,score,pct,faceAlerts,checksDone,status"].concat(
+    results.map(r => [r.name,r.cls,r.score,r.pct,r.faceAlerts ?? 0,r.checksDone ?? 0,r.status].map(v => '"' + String(v ?? "").replace(/"/g,'""') + '"').join(","))
+  );
+  res.type("text/csv").setHeader("Content-Disposition","attachment; filename=results.csv").send(lines.join("\n"));
 });
 app.listen(PORT, "0.0.0.0", () => console.log("Running on " + PORT));
-
