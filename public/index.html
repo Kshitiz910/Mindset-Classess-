@@ -277,8 +277,8 @@ window.onerror = function (msg, _src, line) {
         var checked = (locked[qIdx] !== undefined && locked[qIdx] !== null && Number(locked[qIdx]) === i) ? " checked" : "";
         var dis = alreadyLocked ? " disabled" : "";
         var cls = alreadyLocked ? "opt locked" : "opt";
-        var hnd = alreadyLocked ? "" : " onclick=\"MC.lockOpt(" + qIdx + "," + i + ")\"";
-        return "<label class='" + cls + "'" + hnd + "><input type='radio' name='opt' value='" + i + "'" + checked + dis + "><span>" + o + "</span></label>";
+        var hnd = alreadyLocked ? "" : " onclick='MC.lockOpt(" + qIdx + "," + i + ")'";
+        return "<label class=\"" + cls + "\"" + hnd + "><input type=\"radio\" name=\"opt\" value=\"" + i + "\"" + checked + dis + "><span>" + o + "</span></label>";
       }).join("");
     if (readOnlySet) {
       $("lockBtn").disabled = false;
@@ -409,7 +409,7 @@ window.onerror = function (msg, _src, line) {
     fetch("/api/notice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notice: $("nInput").value }) }).then(function () { alert("Saved"); loadPortal(); });
   }
   function publish() {
-    var list = JSON.parse($("cJson").value);
+    var list; try { list = JSON.parse($("cJson").value); } catch (e) { return alert("Invalid JSON: " + e.message); }
     fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cls: $("cCls").value, title: $("cTitle").value, minutes: Number($("cMin").value || 5), questions: list }) }).then(function () { alert("Published"); loadPortal(); });
   }
   function resetAll() {
