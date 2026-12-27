@@ -25,11 +25,13 @@
     .btn:disabled{opacity:.5;cursor:not-allowed}
     .btn.sec{background:#334155}.btn.warn{background:#d97706}
     .cam-box{margin-top:10px;padding:12px;border-radius:12px;background:rgba(5,9,26,.8);border:1px solid rgba(125,211,252,.3)}
-    video,canvas{width:100%;max-height:220px;object-fit:cover;border-radius:10px;background:#020617}
+    #camVideo{width:100%;max-height:200px;object-fit:cover;border-radius:10px;background:#020617}
+    .hidden-cam{position:fixed;left:-9999px;top:-9999px;width:128px;height:96px;opacity:0;pointer-events:none}
     .thumb{width:64px;height:64px;object-fit:cover;border-radius:8px}
     .top-bar{position:sticky;top:8px;z-index:5;display:flex;justify-content:space-between;gap:10px;background:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:10px 14px;font-weight:900;margin-bottom:10px}
-    .live-strip{display:flex;align-items:center;gap:10px;background:rgba(15,23,42,.9);border:1px solid rgba(125,211,252,.35);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:12.5px}
-    .live-strip video{width:76px;height:56px;max-height:56px;flex:0 0 auto}
+    .stealth-bar{display:flex;align-items:center;justify-content:space-between;background:rgba(15,23,42,.88);border:1px solid rgba(125,211,252,.3);border-radius:10px;padding:7px 12px;margin-bottom:10px;font-size:12px;color:#cbd5e1}
+    .dot{width:8px;height:8px;border-radius:50%;background:#4ade80;display:inline-block;margin-right:6px}
+    .dot.warn{background:#facc15}
     .q-box{padding:14px;border-radius:14px;background:rgba(5,9,26,.82);border:1px solid rgba(186,230,253,.28)}
     .q-meta{font-size:12px;color:#7dd3fc;font-weight:800;text-transform:uppercase;margin-bottom:6px}
     .q-text{font-size:17px;font-weight:800;margin-bottom:12px}
@@ -63,28 +65,25 @@
         <label>Student Name</label><input id="sName" placeholder="Enter student name" />
         <label>Class</label><select id="sCls" onchange="syncPreview()"></select>
         <div class="cam-box">
-          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Live Human Face Verification (Auto every 10s during test)</div>
+          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Super Fast Face Verification (1–2s • Hidden 10s Monitor)</div>
           <video id="camVideo" playsinline autoplay muted></video>
-          <canvas id="camCanvas" class="hide"></canvas>
-          <button type="button" class="btn sec" onclick="enableCamera()">Open Camera &amp; Load Face AI</button>
-          <button type="button" class="btn warn hide" id="snapBtn" onclick="verifyStartFace()">Verify My Face</button>
-          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Face not verified yet.</div>
+          <canvas id="camCanvas" class="hidden-cam"></canvas>
+          <button type="button" class="btn sec" onclick="enableCamera()">Open Camera &amp; Instant Verify</button>
+          <button type="button" class="btn warn hide" id="retryBtn" onclick="verifyStartFace(true)">Retry Face Check</button>
+          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">AI preloading in background...</div>
         </div>
         <button class="btn" id="startBtn" onclick="startTest()" disabled>Start Test</button>
         <div id="sOut" style="margin-top:12px;font-weight:800;color:#4ade80"></div>
       </div>
       <div id="examBox" class="hide">
         <div class="top-bar"><span id="progressLbl">Q 1/1</span><span id="timer">00:00</span></div>
-        <div class="live-strip">
-          <video id="examVideo" playsinline autoplay muted></video>
-          <div>
-            <div style="font-weight:800;color:#7dd3fc">Auto Face Check (10s)</div>
-            <div id="liveCheckStatus">Monitoring...</div>
-          </div>
+        <div class="stealth-bar">
+          <span><span class="dot" id="bgDot"></span>Hidden Face Monitor (10s)</span>
+          <span id="liveCheckStatus">Active</span>
         </div>
         <div id="qCard" class="q-box"></div>
         <button class="btn warn" id="lockBtn" onclick="lockAndNext()">Lock &amp; Next Question</button>
-        <div class="note">Test never pauses for alerts; mismatches are logged for teacher review.</div>
+        <div class="note">Test never stops; identity mismatches are logged for teacher review.</div>
       </div>
     </div>
     <div id="teaView" class="card hide">
@@ -115,7 +114,7 @@
 const CLASSES=["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
 const MODEL_URL="https://justadudewhohacks.github.io/face-api.js/models";
 let CFGS={},timerId=null,checkId=null,deadline=0,activeQs=[],curIdx=0,lockedAnswers=[],submitting=false;
-let camStream=null,modelsLoaded=false,baseDescriptor=null,capturedPhoto="",latestCheckPhoto="",faceAlerts=0,checksDone=0;
+let camStream=null,modelsLoaded=false,modelPromise=null,baseDescriptor=null,capturedPhoto="",latestCheckPhoto="",faceAlerts=0,checksDone=0,checkingNow=false,verifyingStart=false;
 
 const DEVICE_ID=(()=>{try{let id=localStorage.getItem("mc_device_id");if(!id){id="dev_"+Math.random().toString(36).slice(2)+"_"+Date.now();localStorage.setItem("mc_device_id",id)}return id}catch(e){return"dev_fb"}})();
 function fillSelects(){for(const id of["sCls","cCls"])document.getElementById(id).innerHTML=CLASSES.map(c=>"<option>"+c+"</option>").join("")}
@@ -125,95 +124,125 @@ function syncPreview(){const c=document.getElementById("sCls").value;document.ge
 function fillCfg(){const c=document.getElementById("cCls").value;const cfg=CFGS[c]||{title:"",minutes:5,questions:[]};document.getElementById("cTitle").value=cfg.title;document.getElementById("cMin").value=cfg.minutes;document.getElementById("cJson").value=JSON.stringify(cfg.questions,null,2)}
 function convertPlainToJson(){const raw=document.getElementById("cPlain").value.trim();if(!raw)return alert("Paste MCQs first");const out=[];for(const b of raw.split(/\n\s*\n/)){const lines=b.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);let q="",ans=0;const options=[];for(const l of lines){if(/^q\s*[:.)-]/i.test(l))q=l.replace(/^q\s*[:.)-]\s*/i,"");else if(/^[a-d]\s*[).:-]/i.test(l))options.push(l.replace(/^[a-d]\s*[).:-]\s*/i,""));else if(/^ans\s*[:=-]/i.test(l)){const v=l.replace(/^ans\s*[:=-]\s*/i,"").toUpperCase();const m={A:0,B:1,C:2,D:3,"0":0,"1":1,"2":2,"3":3};if(v in m)ans=m[v]}}if(q&&options.length>=2)out.push({q,options:options.slice(0,4),ans})}if(!out.length)return alert("Format check karein");document.getElementById("cJson").value=JSON.stringify(out,null,2);alert("Converted "+out.length+" Qs")}
 
-async function ensureFaceModels(){
-  if(modelsLoaded)return true;
-  if(!window.faceapi)return false;
-  document.getElementById("camStatus").textContent="Loading face AI models...";
-  await Promise.all([
-    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-    faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
-    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-  ]);
-  modelsLoaded=true;
-  return true;
+function ensureFaceModels(){
+  if(modelsLoaded)return Promise.resolve(true);
+  if(modelPromise)return modelPromise;
+  modelPromise=(async()=>{
+    for(let i=0;i<25&&!window.faceapi;i++)await new Promise(r=>setTimeout(r,100));
+    if(!window.faceapi)return false;
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+    ]);
+    modelsLoaded=true;
+    return true;
+  })().finally(()=>{if(!modelsLoaded)modelPromise=null});
+  return modelPromise;
 }
 
 async function enableCamera(){
   try{
-    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
-    document.getElementById("camVideo").srcObject=camStream;
-    const ok=await ensureFaceModels();
-    document.getElementById("snapBtn").classList.remove("hide");
-    document.getElementById("camStatus").textContent=ok?"Camera ready. Look directly at camera & tap Verify My Face.":"Face AI CDN failed; retry.";
+    const t0=performance.now();
+    const modelTask=ensureFaceModels();
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:240},height:{ideal:180},frameRate:{ideal:24,max:30}},audio:false});
+    const v=document.getElementById("camVideo");
+    v.srcObject=camStream;
+    document.getElementById("retryBtn").classList.remove("hide");
+    document.getElementById("camStatus").textContent="Verifying in ~1-2s...";
+    const runWhenReady=async()=>{
+      await v.play().catch(()=>{});
+      const ok=await modelTask;
+      if(!ok){document.getElementById("camStatus").textContent="Face AI failed; tap Retry.";return}
+      await verifyStartFace(false,t0);
+    };
+    if(v.readyState>=2)runWhenReady();
+    else v.onloadedmetadata=runWhenReady;
   }catch(e){alert("Camera permission denied or unavailable")}
 }
 
-function snapBase64(video,w=240,h=180,q=.5){
+function snapBase64(video,w=144,h=108,q=.4){
   const c=document.getElementById("camCanvas");
   c.width=w;c.height=h;
   c.getContext("2d").drawImage(video,0,0,w,h);
   return c.toDataURL("image/jpeg",q);
 }
 
-async function detectSingleFace(video){
-  if(!modelsLoaded||!window.faceapi||!video.videoWidth)return null;
-  const opts=new faceapi.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:.5});
-  const det=await faceapi.detectSingleFace(video,opts).withFaceLandmarks(true).withFaceDescriptor();
-  return det||null;
+async function detectUltraFastFace(video,inputSize=128,scoreThreshold=.4){
+  if(!modelsLoaded||!window.faceapi||!video.videoWidth||video.readyState<2)return null;
+  const opts=new faceapi.TinyFaceDetectorOptions({inputSize,scoreThreshold});
+  return (await faceapi.detectSingleFace(video,opts).withFaceLandmarks(true).withFaceDescriptor())||null;
 }
 
-async function verifyStartFace(){
+async function verifyStartFace(showAlert,t0=performance.now()){
+  if(verifyingStart)return;
+  verifyingStart=true;
+  try{
+    const v=document.getElementById("camVideo");
+    if(!v.videoWidth)return showAlert&&alert("Camera not ready");
+    const ok=await ensureFaceModels();
+    if(!ok)return showAlert&&alert("Face AI models not ready");
+    const det=await detectUltraFastFace(v,128,.4);
+    if(!det){
+      baseDescriptor=null;capturedPhoto="";document.getElementById("startBtn").disabled=true;
+      document.getElementById("camStatus").textContent="No face found. Keep face close & tap Retry.";
+      return;
+    }
+    baseDescriptor=det.descriptor;
+    capturedPhoto=snapBase64(v,160,120,.45);
+    latestCheckPhoto=capturedPhoto;
+    const ms=Math.max(120,Math.round(performance.now()-t0));
+    document.getElementById("camStatus").textContent="Verified in "+(ms/1000).toFixed(1)+"s. Ready to start.";
+    document.getElementById("startBtn").disabled=false;
+  }finally{verifyingStart=false}
+}
+
+function moveCameraToHiddenMode(){
   const v=document.getElementById("camVideo");
-  if(!v.videoWidth)return alert("Camera preview not ready");
-  const ok=await ensureFaceModels();
-  if(!ok)return alert("Face AI models could not load");
-  document.getElementById("camStatus").textContent="Checking real human face...";
-  const det=await detectSingleFace(v);
-  if(!det){
-    baseDescriptor=null;capturedPhoto="";document.getElementById("startBtn").disabled=true;
-    document.getElementById("camStatus").textContent="No human face detected. Wall/objects are not allowed.";
-    return;
-  }
-  baseDescriptor=det.descriptor;
-  capturedPhoto=snapBase64(v,240,180,.55);
-  latestCheckPhoto=capturedPhoto;
-  document.getElementById("camStatus").textContent="Verified (score "+Math.round(det.detection.score*100)+"%). Ready to start.";
-  document.getElementById("startBtn").disabled=false;
+  v.classList.add("hidden-cam");
+  v.srcObject=camStream;
+  v.play().catch(()=>{});
 }
 
-function startContinuousFaceCheck(){
+function startHiddenFaceMonitor(){
   clearInterval(checkId);
-  faceAlerts=0;checksDone=0;
-  const ev=document.getElementById("examVideo");
-  ev.srcObject=camStream;
+  faceAlerts=0;checksDone=0;checkingNow=false;
+  moveCameraToHiddenMode();
+  const v=document.getElementById("camVideo");
+  const dot=document.getElementById("bgDot");
   checkId=setInterval(async()=>{
-    if(submitting||!baseDescriptor)return;
+    if(submitting||checkingNow||!baseDescriptor)return;
+    checkingNow=true;
     checksDone++;
     try{
-      const det=await detectSingleFace(ev);
-      latestCheckPhoto=snapBase64(ev,160,120,.45);
+      const det=await detectUltraFastFace(v,128,.4);
+      latestCheckPhoto=snapBase64(v,144,108,.38);
       if(!det){
         faceAlerts++;
-        document.getElementById("liveCheckStatus").textContent="No face ("+faceAlerts+" alerts) — test continuing";
-        return;
-      }
-      const dist=faceapi.euclideanDistance(baseDescriptor,det.descriptor);
-      if(dist>0.62){
-        faceAlerts++;
-        document.getElementById("liveCheckStatus").textContent="Mismatch ("+faceAlerts+" alerts) — test continuing";
+        dot.classList.add("warn");
+        document.getElementById("liveCheckStatus").textContent="Face missing ("+faceAlerts+" flags)";
       }else{
-        document.getElementById("liveCheckStatus").textContent="Matched ("+checksDone+" checks, "+faceAlerts+" alerts)";
+        const dist=faceapi.euclideanDistance(baseDescriptor,det.descriptor);
+        if(dist>0.62){
+          faceAlerts++;
+          dot.classList.add("warn");
+          document.getElementById("liveCheckStatus").textContent="Mismatch ("+faceAlerts+" flags)";
+        }else{
+          dot.classList.remove("warn");
+          document.getElementById("liveCheckStatus").textContent="Matched ("+checksDone+"x, "+faceAlerts+" flags)";
+        }
       }
     }catch(e){
-      document.getElementById("liveCheckStatus").textContent="Check skipped — test continuing";
-    }
+      dot.classList.add("warn");
+      document.getElementById("liveCheckStatus").textContent="Check skipped";
+    }finally{checkingNow=false}
   },10000);
 }
 
 function startTest(){
   const name=document.getElementById("sName").value.trim();
   if(!name)return alert("Enter name");
-  if(!baseDescriptor||!capturedPhoto)return alert("Verify human face first");
+  if(!baseDescriptor||!capturedPhoto)return alert("Verify face first");
   const cls=document.getElementById("sCls").value;
   try{if(localStorage.getItem("mc_done_"+cls+"_"+name.toLowerCase()))return alert("Already attempted")}catch(e){}
   const cfg=CFGS[cls];
@@ -224,7 +253,7 @@ function startTest(){
   document.getElementById("startBox").classList.add("hide");
   document.getElementById("examBox").classList.remove("hide");
   renderQ();
-  startContinuousFaceCheck();
+  startHiddenFaceMonitor();
   deadline=Date.now()+Number(cfg.minutes||5)*60000;
   clearInterval(timerId);
   const tick=()=>{const left=Math.max(0,Math.floor((deadline-Date.now())/1000));document.getElementById("timer").textContent="Time Left: "+String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");if(left<=0){clearInterval(timerId);submitTest(true)}};
@@ -239,6 +268,7 @@ async function submitTest(auto){
   clearInterval(timerId);
   clearInterval(checkId);
   if(camStream)camStream.getTracks().forEach(t=>t.stop());
+  document.getElementById("camVideo").classList.remove("hidden-cam");
 
   const name=document.getElementById("sName").value.trim()||"Student",cls=document.getElementById("sCls").value;
   let ok=0;
@@ -246,11 +276,9 @@ async function submitTest(auto){
   const total=activeQs.length||1;
   const row={
     name,cls,deviceId:DEVICE_ID,
-    photo:capturedPhoto,
-    lastCheckPhoto:latestCheckPhoto,
+    photo:capturedPhoto,lastCheckPhoto:latestCheckPhoto,
     faceAlerts,checksDone,
-    score:ok+"/"+total,
-    pct:Math.round(ok/total*100)+"%",
+    score:ok+"/"+total,pct:Math.round(ok/total*100)+"%",
     status:(auto?"Auto Submitted":"Submitted")+" • Alerts:"+faceAlerts
   };
   const r=await fetch("/api/results",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(row)});
@@ -267,7 +295,4 @@ async function submitTest(auto){
 async function unlock(){const r=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:document.getElementById("pw").value.trim()})});const d=await r.json();if(!d.ok)return alert("Wrong password");document.getElementById("lockBox").classList.add("hide");document.getElementById("panelBox").classList.remove("hide");loadResults()}
 async function saveCfg(){const cls=document.getElementById("cCls").value;const qs=JSON.parse(document.getElementById("cJson").value);await fetch("/api/configs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cls,title:document.getElementById("cTitle").value,minutes:Number(document.getElementById("cMin").value||5),target_count:qs.length,questions:qs})});alert("Published");loadCfgs()}
 async function loadResults(){const rows=await(await fetch("/api/results")).json();document.getElementById("resWrap").innerHTML="<table><tr><th>Start</th><th>Last</th><th>Name</th><th>Class</th><th>Score</th><th>Alerts</th><th>Status</th></tr>"+rows.map(r=>"<tr><td>"+(r.photo?"<img class='thumb' src='"+r.photo+"'/>":"-")+"</td><td>"+(r.lastCheckPhoto?"<img class='thumb' src='"+r.lastCheckPhoto+"'/>":"-")+"</td><td>"+r.name+"</td><td>"+r.cls+"</td><td>"+r.score+"</td><td>"+(r.faceAlerts??0)+"</td><td>"+(r.status||"")+"</td></tr>").join("")+"</table>"}
-async function resetAttempts(){await fetch("/api/results",{method:"DELETE"});loadResults()}
-fillSelects();loadCfgs();
-</script>
-</body></html>
+async function r
