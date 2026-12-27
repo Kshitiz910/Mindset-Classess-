@@ -119,10 +119,20 @@ app.post("/api/progress/get", (req, res) => {
   for (const k of keys) {
     const p = progressMap.get(k);
     if (!p) continue;
-    if (p.completed) return res.json({ completed: true, nextIdx: p.nextIdx || 0, lockedAnswers: p.lockedAnswers || [], deadline: p.deadline || 0 });
+    if (p.completed) {
+      return res.json({
+        completed: true,
+        lockedSet: true,
+        nextIdx: p.nextIdx || 0,
+        lockedAnswers: p.lockedAnswers || [],
+        deadline: p.deadline || 0,
+        score: p.score || "",
+        pct: p.pct || ""
+      });
+    }
     if (!best || (p.nextIdx || 0) > (best.nextIdx || 0)) best = p;
   }
-  res.json(best || { completed: false, nextIdx: 0, lockedAnswers: [], deadline: 0 });
+  res.json(best || { completed: false, lockedSet: false, nextIdx: 0, lockedAnswers: [], deadline: 0 });
 });
 
 app.post("/api/progress/save", (req, res) => {
@@ -131,6 +141,10 @@ app.post("/api/progress/save", (req, res) => {
   const setId = String(d.setId || (configs[cls] && configs[cls].setId) || "");
   const keys = pKey(setId, cls, d.name, d.deviceId);
   if (!keys.length) return res.json({ ok: false });
+  for (const k of keys) {
+    const existing = progressMap.get(k);
+    if (existing && existing.completed) return res.json({ ok: true, lockedSet: true });
+  }
   const entry = {
     completed: Boolean(d.completed),
     nextIdx: Number(d.nextIdx || 0),
@@ -150,13 +164,15 @@ app.post("/api/results", (req, res) => {
   const keys = pKey(setId, cls, row.name, row.deviceId);
   for (const k of keys) {
     const p = progressMap.get(k);
-    if (p && p.completed) return res.status(409).json({ ok: false, duplicate: true });
+    if (p && p.completed) return res.status(409).json({ ok: false, duplicate: true, lockedSet: true });
   }
   const entry = {
     completed: true,
     nextIdx: Number(row.lockedCount || 0),
     lockedAnswers: Array.isArray(row.lockedAnswers) ? row.lockedAnswers : [],
-    deadline: Date.now()
+    deadline: Date.now(),
+    score: String(row.score || "0/0"),
+    pct: String(row.pct || "0%")
   };
   for (const k of keys) progressMap.set(k, entry);
   results.unshift({
