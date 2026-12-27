@@ -65,12 +65,13 @@
         <label>Student Name</label><input id="sName" placeholder="Enter student name" />
         <label>Class</label><select id="sCls" onchange="syncPreview()"></select>
         <div class="cam-box">
-          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Super Fast Face Verification (1–2s • Hidden 10s Monitor)</div>
+          <div style="font-weight:800;font-size:13px;margin-bottom:6px">Face Verification (Hidden 10s Monitor)</div>
           <video id="camVideo" playsinline autoplay muted></video>
           <canvas id="camCanvas" class="hidden-cam"></canvas>
-          <button type="button" class="btn sec" onclick="enableCamera()">Open Camera &amp; Instant Verify</button>
+          <button type="button" class="btn sec" id="camBtn" onclick="enableCamera()">Open Camera &amp; Verify</button>
           <button type="button" class="btn warn hide" id="retryBtn" onclick="verifyStartFace(true)">Retry Face Check</button>
-          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">AI preloading in background...</div>
+          <button type="button" class="btn sec hide" id="snapFallbackBtn" onclick="captureFallbackPhoto()">Use Snapshot Only (If AI Fails)</button>
+          <div id="camStatus" style="font-size:12px;color:#fde047;margin-top:6px">Ready. Tap Open Camera &amp; Verify.</div>
         </div>
         <button class="btn" id="startBtn" onclick="startTest()" disabled>Start Test</button>
         <div id="sOut" style="margin-top:12px;font-weight:800;color:#4ade80"></div>
@@ -114,63 +115,84 @@
 const CLASSES=["Class 1","Class 2","Class 3","Class 4","Class 5","Class 6","Class 7","Class 8","Class 9","Class 10"];
 const MODEL_URL="https://justadudewhohacks.github.io/face-api.js/models";
 let CFGS={},timerId=null,checkId=null,deadline=0,activeQs=[],curIdx=0,lockedAnswers=[],submitting=false;
-let camStream=null,modelsLoaded=false,modelPromise=null,baseDescriptor=null,capturedPhoto="",latestCheckPhoto="",faceAlerts=0,checksDone=0,checkingNow=false,verifyingStart=false;
+let camStream=null,modelsLoaded=false,modelPromise=null,baseDescriptor=null,capturedPhoto="",latestCheckPhoto="",faceAlerts=0,checksDone=0,checkingNow=false,verifyingStart=false,aiFallbackUsed=false;
 
 const DEVICE_ID=(()=>{try{let id=localStorage.getItem("mc_device_id");if(!id){id="dev_"+Math.random().toString(36).slice(2)+"_"+Date.now();localStorage.setItem("mc_device_id",id)}return id}catch(e){return"dev_fb"}})();
-function fillSelects(){for(const id of["sCls","cCls"])document.getElementById(id).innerHTML=CLASSES.map(c=>"<option>"+c+"</option>").join("")}
+function fillSelects(){for(const id of["sCls","cCls"]){const el=document.getElementById(id);if(el)el.innerHTML=CLASSES.map(c=>"<option>"+c+"</option>").join("")}}
 function tab(w){document.getElementById("tStu").classList.toggle("active",w==="stu");document.getElementById("tTea").classList.toggle("active",w==="tea");document.getElementById("stuView").classList.toggle("hide",w!=="stu");document.getElementById("teaView").classList.toggle("hide",w!=="tea")}
-async function loadCfgs(){CFGS=await(await fetch("/api/configs")).json();syncPreview();fillCfg()}
+async function loadCfgs(){const r=await fetch("/api/configs");if(!r.ok)throw new Error("cfg http "+r.status);CFGS=await r.json();syncPreview();fillCfg()}
 function syncPreview(){const c=document.getElementById("sCls").value;document.getElementById("sTitle").textContent=(CFGS[c]&&CFGS[c].title)||("Sunday Assessment ("+c+")")}
-function fillCfg(){const c=document.getElementById("cCls").value;const cfg=CFGS[c]||{title:"",minutes:5,questions:[]};document.getElementById("cTitle").value=cfg.title;document.getElementById("cMin").value=cfg.minutes;document.getElementById("cJson").value=JSON.stringify(cfg.questions,null,2)}
+function fillCfg(){const c=document.getElementById("cCls").value;const cfg=CFGS[c]||{title:"",minutes:5,questions:[]};document.getElementById("cTitle").value=cfg.title||"";document.getElementById("cMin").value=cfg.minutes||5;document.getElementById("cJson").value=JSON.stringify(cfg.questions||[],null,2)}
 function convertPlainToJson(){const raw=document.getElementById("cPlain").value.trim();if(!raw)return alert("Paste MCQs first");const out=[];for(const b of raw.split(/\n\s*\n/)){const lines=b.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);let q="",ans=0;const options=[];for(const l of lines){if(/^q\s*[:.)-]/i.test(l))q=l.replace(/^q\s*[:.)-]\s*/i,"");else if(/^[a-d]\s*[).:-]/i.test(l))options.push(l.replace(/^[a-d]\s*[).:-]\s*/i,""));else if(/^ans\s*[:=-]/i.test(l)){const v=l.replace(/^ans\s*[:=-]\s*/i,"").toUpperCase();const m={A:0,B:1,C:2,D:3,"0":0,"1":1,"2":2,"3":3};if(v in m)ans=m[v]}}if(q&&options.length>=2)out.push({q,options:options.slice(0,4),ans})}if(!out.length)return alert("Format check karein");document.getElementById("cJson").value=JSON.stringify(out,null,2);alert("Converted "+out.length+" Qs")}
 
-function ensureFaceModels(){
+function ensureFaceModels(timeoutMs=6000){
   if(modelsLoaded)return Promise.resolve(true);
   if(modelPromise)return modelPromise;
-  modelPromise=(async()=>{
-    for(let i=0;i<25&&!window.faceapi;i++)await new Promise(r=>setTimeout(r,100));
-    if(!window.faceapi)return false;
-    await Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-      faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
-      faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-    ]);
-    modelsLoaded=true;
-    return true;
-  })().finally(()=>{if(!modelsLoaded)modelPromise=null});
+  modelPromise=Promise.race([
+    (async()=>{
+      for(let i=0;i<20&&!window.faceapi;i++)await new Promise(r=>setTimeout(r,100));
+      if(!window.faceapi)return false;
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+      ]);
+      modelsLoaded=true;
+      return true;
+    })(),
+    new Promise(r=>setTimeout(()=>r(false),timeoutMs))
+  ]).finally(()=>{if(!modelsLoaded)modelPromise=null});
   return modelPromise;
 }
 
 async function enableCamera(){
   try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return alert("Camera not supported");
     const t0=performance.now();
-    const modelTask=ensureFaceModels();
-    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:240},height:{ideal:180},frameRate:{ideal:24,max:30}},audio:false});
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:240},height:{ideal:180}},audio:false});
     const v=document.getElementById("camVideo");
     v.srcObject=camStream;
     document.getElementById("retryBtn").classList.remove("hide");
-    document.getElementById("camStatus").textContent="Verifying in ~1-2s...";
+    document.getElementById("snapFallbackBtn").classList.remove("hide");
+    document.getElementById("camStatus").textContent="Camera open. Checking face...";
     const runWhenReady=async()=>{
       await v.play().catch(()=>{});
-      const ok=await modelTask;
-      if(!ok){document.getElementById("camStatus").textContent="Face AI failed; tap Retry.";return}
+      const ok=await ensureFaceModels(6000);
+      if(!ok){
+        document.getElementById("camStatus").textContent="Face AI slow/blocked. Tap Use Snapshot Only or Retry.";
+        return;
+      }
       await verifyStartFace(false,t0);
     };
     if(v.readyState>=2)runWhenReady();
     else v.onloadedmetadata=runWhenReady;
-  }catch(e){alert("Camera permission denied or unavailable")}
+  }catch(e){
+    document.getElementById("camStatus").textContent="Camera permission denied or unavailable.";
+    alert("Camera permission denied or unavailable");
+  }
 }
 
-function snapBase64(video,w=144,h=108,q=.4){
+function snapBase64(video,w=160,h=120,q=.45){
   const c=document.getElementById("camCanvas");
   c.width=w;c.height=h;
   c.getContext("2d").drawImage(video,0,0,w,h);
   return c.toDataURL("image/jpeg",q);
 }
 
-async function detectUltraFastFace(video,inputSize=128,scoreThreshold=.4){
+function captureFallbackPhoto(){
+  const v=document.getElementById("camVideo");
+  if(!v.videoWidth)return alert("Camera preview not ready");
+  capturedPhoto=snapBase64(v,200,150,.5);
+  latestCheckPhoto=capturedPhoto;
+  baseDescriptor=null;
+  aiFallbackUsed=true;
+  document.getElementById("camStatus").textContent="Snapshot captured (AI fallback). Ready to start.";
+  document.getElementById("startBtn").disabled=false;
+}
+
+async function detectFastFace(video){
   if(!modelsLoaded||!window.faceapi||!video.videoWidth||video.readyState<2)return null;
-  const opts=new faceapi.TinyFaceDetectorOptions({inputSize,scoreThreshold});
+  const opts=new faceapi.TinyFaceDetectorOptions({inputSize:128,scoreThreshold:.4});
   return (await faceapi.detectSingleFace(video,opts).withFaceLandmarks(true).withFaceDescriptor())||null;
 }
 
@@ -180,15 +202,20 @@ async function verifyStartFace(showAlert,t0=performance.now()){
   try{
     const v=document.getElementById("camVideo");
     if(!v.videoWidth)return showAlert&&alert("Camera not ready");
-    const ok=await ensureFaceModels();
-    if(!ok)return showAlert&&alert("Face AI models not ready");
-    const det=await detectUltraFastFace(v,128,.4);
+    const ok=await ensureFaceModels(6000);
+    if(!ok){
+      document.getElementById("camStatus").textContent="Face AI unavailable. Tap Use Snapshot Only.";
+      return showAlert&&alert("Face AI models could not load");
+    }
+    const det=await detectFastFace(v);
     if(!det){
-      baseDescriptor=null;capturedPhoto="";document.getElementById("startBtn").disabled=true;
+      baseDescriptor=null;capturedPhoto="";aiFallbackUsed=false;
+      document.getElementById("startBtn").disabled=true;
       document.getElementById("camStatus").textContent="No face found. Keep face close & tap Retry.";
       return;
     }
     baseDescriptor=det.descriptor;
+    aiFallbackUsed=false;
     capturedPhoto=snapBase64(v,160,120,.45);
     latestCheckPhoto=capturedPhoto;
     const ms=Math.max(120,Math.round(performance.now()-t0));
@@ -211,26 +238,23 @@ function startHiddenFaceMonitor(){
   const v=document.getElementById("camVideo");
   const dot=document.getElementById("bgDot");
   checkId=setInterval(async()=>{
-    if(submitting||checkingNow||!baseDescriptor)return;
+    if(submitting||checkingNow)return;
     checkingNow=true;
     checksDone++;
     try{
-      const det=await detectUltraFastFace(v,128,.4);
       latestCheckPhoto=snapBase64(v,144,108,.38);
+      if(!modelsLoaded||!baseDescriptor){
+        document.getElementById("liveCheckStatus").textContent="Snapshot "+checksDone+"x (AI off)";
+        return;
+      }
+      const det=await detectFastFace(v);
       if(!det){
-        faceAlerts++;
-        dot.classList.add("warn");
+        faceAlerts++;dot.classList.add("warn");
         document.getElementById("liveCheckStatus").textContent="Face missing ("+faceAlerts+" flags)";
       }else{
         const dist=faceapi.euclideanDistance(baseDescriptor,det.descriptor);
-        if(dist>0.62){
-          faceAlerts++;
-          dot.classList.add("warn");
-          document.getElementById("liveCheckStatus").textContent="Mismatch ("+faceAlerts+" flags)";
-        }else{
-          dot.classList.remove("warn");
-          document.getElementById("liveCheckStatus").textContent="Matched ("+checksDone+"x, "+faceAlerts+" flags)";
-        }
+        if(dist>0.62){faceAlerts++;dot.classList.add("warn");document.getElementById("liveCheckStatus").textContent="Mismatch ("+faceAlerts+" flags)"}
+        else{dot.classList.remove("warn");document.getElementById("liveCheckStatus").textContent="Matched ("+checksDone+"x, "+faceAlerts+" flags)"}
       }
     }catch(e){
       dot.classList.add("warn");
@@ -242,7 +266,7 @@ function startHiddenFaceMonitor(){
 function startTest(){
   const name=document.getElementById("sName").value.trim();
   if(!name)return alert("Enter name");
-  if(!baseDescriptor||!capturedPhoto)return alert("Verify face first");
+  if(!capturedPhoto)return alert("Verify face or capture snapshot first");
   const cls=document.getElementById("sCls").value;
   try{if(localStorage.getItem("mc_done_"+cls+"_"+name.toLowerCase()))return alert("Already attempted")}catch(e){}
   const cfg=CFGS[cls];
@@ -265,8 +289,7 @@ function lockAndNext(){if(submitting)return;const el=document.querySelector("inp
 async function submitTest(auto){
   if(submitting)return;
   submitting=true;
-  clearInterval(timerId);
-  clearInterval(checkId);
+  clearInterval(timerId);clearInterval(checkId);
   if(camStream)camStream.getTracks().forEach(t=>t.stop());
   document.getElementById("camVideo").classList.remove("hidden-cam");
 
@@ -279,7 +302,7 @@ async function submitTest(auto){
     photo:capturedPhoto,lastCheckPhoto:latestCheckPhoto,
     faceAlerts,checksDone,
     score:ok+"/"+total,pct:Math.round(ok/total*100)+"%",
-    status:(auto?"Auto Submitted":"Submitted")+" • Alerts:"+faceAlerts
+    status:(auto?"Auto Submitted":"Submitted")+(aiFallbackUsed?" • SnapshotOnly":" • Alerts:"+faceAlerts)
   };
   const r=await fetch("/api/results",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(row)});
   const d=await r.json().catch(()=>({}));
@@ -287,12 +310,9 @@ async function submitTest(auto){
   document.getElementById("startBox").classList.remove("hide");
   if(!r.ok||d.duplicate){document.getElementById("sOut").style.color="#f87171";document.getElementById("sOut").textContent="Duplicate attempt blocked.";return}
   try{localStorage.setItem("mc_done_"+cls+"_"+name.toLowerCase(),"1")}catch(e){}
-  baseDescriptor=null;capturedPhoto="";document.getElementById("startBtn").disabled=true;
+  baseDescriptor=null;capturedPhoto="";aiFallbackUsed=false;document.getElementById("startBtn").disabled=true;
   document.getElementById("sOut").style.color="#4ade80";
   document.getElementById("sOut").textContent=row.name+" ("+cls+") — "+row.score+" ("+row.pct+") • Alerts: "+faceAlerts;
 }
 
-async function unlock(){const r=await fetch("/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:document.getElementById("pw").value.trim()})});const d=await r.json();if(!d.ok)return alert("Wrong password");document.getElementById("lockBox").classList.add("hide");document.getElementById("panelBox").classList.remove("hide");loadResults()}
-async function saveCfg(){const cls=document.getElementById("cCls").value;const qs=JSON.parse(document.getElementById("cJson").value);await fetch("/api/configs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cls,title:document.getElementById("cTitle").value,minutes:Number(document.getElementById("cMin").value||5),target_count:qs.length,questions:qs})});alert("Published");loadCfgs()}
-async function loadResults(){const rows=await(await fetch("/api/results")).json();document.getElementById("resWrap").innerHTML="<table><tr><th>Start</th><th>Last</th><th>Name</th><th>Class</th><th>Score</th><th>Alerts</th><th>Status</th></tr>"+rows.map(r=>"<tr><td>"+(r.photo?"<img class='thumb' src='"+r.photo+"'/>":"-")+"</td><td>"+(r.lastCheckPhoto?"<img class='thumb' src='"+r.lastCheckPhoto+"'/>":"-")+"</td><td>"+r.name+"</td><td>"+r.cls+"</td><td>"+r.score+"</td><td>"+(r.faceAlerts??0)+"</td><td>"+(r.status||"")+"</td></tr>").join("")+"</table>"}
-async function r
+async function unlock(){const r=await fetch("
