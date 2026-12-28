@@ -213,11 +213,11 @@ window.onerror = function (msg, _src, line) {
   var CFGS = {}, PUBLISHED_CLASSES = {}, RESULTS = [], qs = [], origQs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
 
   try {
-    if (localStorage.getItem("mc_purged_v20") !== "1") {
+    if (localStorage.getItem("mc_purged_v21") !== "1") {
       Object.keys(localStorage).forEach(function (k) {
         if (k.indexOf("mc_") === 0 && k !== "mc_dev") localStorage.removeItem(k);
       });
-      localStorage.setItem("mc_purged_v20", "1");
+      localStorage.setItem("mc_purged_v21", "1");
     }
     var savedPub = JSON.parse(localStorage.getItem("mc_pub_classes") || "{}");
     if (savedPub && typeof savedPub === "object") PUBLISHED_CLASSES = savedPub;
@@ -256,13 +256,27 @@ window.onerror = function (msg, _src, line) {
       }) || null;
     } catch (e) { return null; }
   }
-  function parseAnsIndex(rawAns, optsLen) {
-    if (typeof rawAns === "number" && !isNaN(rawAns)) return Math.max(0, Math.min(optsLen - 1, Math.floor(rawAns)));
-    var s = String(rawAns == null ? 0 : rawAns).trim().toUpperCase();
+  function parseAnsIndex(rawAns, opts) {
+    var list = Array.isArray(opts) ? opts : [];
+    var optsLen = list.length || 1;
+    if (typeof rawAns === "number" && !isNaN(rawAns)) {
+      return Math.max(0, Math.min(optsLen - 1, Math.floor(rawAns)));
+    }
+    var s = String(rawAns == null ? "" : rawAns).trim();
+    if (!s) return 0;
+
+    var sLower = s.toLowerCase();
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i]).trim().toLowerCase() === sLower) return i;
+    }
+
+    var up = s.toUpperCase();
     var map = { A: 0, B: 1, C: 2, D: 3, E: 4 };
-    if (map[s] !== undefined) return Math.min(optsLen - 1, map[s]);
+    if (map[up] !== undefined) return Math.min(optsLen - 1, map[up]);
+
     var n = Number(s);
     if (!isNaN(n)) return Math.max(0, Math.min(optsLen - 1, Math.floor(n)));
+
     return 0;
   }
   function normalizeQuestions(raw) {
@@ -274,7 +288,7 @@ window.onerror = function (msg, _src, line) {
       var opts = rawOpts.map(function (o) { return String(o); }).filter(function (o) { return o.length > 0; });
       if (!qText || opts.length < 2) return null;
       var ansRaw = (item.ans !== undefined) ? item.ans : ((item.answer !== undefined) ? item.answer : item.correct);
-      return { q: qText, options: opts, ans: parseAnsIndex(ansRaw, opts.length) };
+      return { q: qText, options: opts, ans: parseAnsIndex(ansRaw, opts) };
     }).filter(Boolean);
   }
   function isTeacherPublished(v, sid, normCls) {
