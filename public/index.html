@@ -53,7 +53,7 @@
     tr.clickrow:hover{background:rgba(56,189,248,.12)}
     video{width:100%;min-height:140px;max-height:200px;object-fit:cover;border-radius:10px;background:rgba(2,6,23,.18);border:1px solid rgba(255,255,255,.28);margin-top:8px}
     .preview{width:84px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #facc15;margin-top:8px;display:none}
-    .thumb{width:46px;height:46px;object-fit:cover;border-radius:6px;margin-right:4px}
+    .thumb{width:46px;height:46px;object-fit:cover;border-radius:6px;margin-right:4px;border:1px solid rgba(250,204,21,.55)}
     .detail{margin-top:12px;padding:12px;border-radius:12px;background:rgba(5,9,26,.3);border:1px solid rgba(255,255,255,.3);font-size:12.5px}
     .oktxt{color:#4ade80;font-weight:700}.badtxt{color:#f87171;font-weight:700}
     .modal-bg{position:fixed;inset:0;background:rgba(2,6,23,.78);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -213,13 +213,13 @@ window.onerror = function (msg, _src, line) {
   var CFGS = {}, PUBLISHED_CLASSES = {}, RESULTS = [], qs = [], origQs = [], idx = 0, draft = [], locked = [], deadline = 0, timer = null, monTimer = null;
 
   try {
-    if (localStorage.getItem("mc_purged_v19") !== "1") {
+    if (localStorage.getItem("mc_purged_v20") !== "1") {
       Object.keys(localStorage).forEach(function (k) {
-        if (k.indexOf("mc_stu_") === 0 || k.indexOf("mc_face_") === 0 || k === "mc_pub_classes") {
+        if (k.indexOf("mc_") === 0 && k !== "mc_dev") {
           localStorage.removeItem(k);
         }
       });
-      localStorage.setItem("mc_purged_v19", "1");
+      localStorage.setItem("mc_purged_v20", "1");
     }
     var savedPub = JSON.parse(localStorage.getItem("mc_pub_classes") || "{}");
     if (savedPub && typeof savedPub === "object") PUBLISHED_CLASSES = savedPub;
@@ -255,10 +255,9 @@ window.onerror = function (msg, _src, line) {
   function isTeacherPublished(v, sid, normCls) {
     var list = normalizeQuestions(v && v.questions);
     if (!list.length) return false;
-    if (v.uploadedByTeacher === true || v.published === true) return true;
-    if (typeof sid === "string" && sid.indexOf("set_") === 0) return true;
-    if (PUBLISHED_CLASSES[normCls] && (!sid || PUBLISHED_CLASSES[normCls] === sid)) return true;
-    return true;
+    if (v.uploadedByTeacher === true) return true;
+    if (typeof sid === "string" && sid.indexOf("set_") === 0 && PUBLISHED_CLASSES[normCls] === sid) return true;
+    return false;
   }
 
   var stream = null, startPhoto = "", lastPhoto = "", snaps = 0, tabs = 0, strikes = 0, MAX_STRIKES = 3, setId = "", done = false, readOnlySet = false, attemptId = "", noFaceCount = 0;
@@ -307,14 +306,13 @@ window.onerror = function (msg, _src, line) {
     var key = normClsKey(cls);
     var c = CFGS && CFGS[key];
     var list = normalizeQuestions(c && c.questions);
-    if (c && list.length) {
-      var sid = String(c.setId || PUBLISHED_CLASSES[key] || ("set_" + key.replace(/\s+/g, "_").toLowerCase()));
-      return Object.assign({}, c, { cls: key, setId: sid, questions: list });
+    if (c && list.length && isTeacherPublished(c, c.setId, key)) {
+      return Object.assign({}, c, { cls: key, setId: String(c.setId), questions: list });
     }
     var bk = loadLocalCfgBackup(key);
     var bkList = normalizeQuestions(bk && bk.questions);
-    if (bk && bkList.length) {
-      return Object.assign({}, bk, { cls: key, setId: String(bk.setId || ("set_" + key.replace(/\s+/g, "_").toLowerCase())), questions: bkList });
+    if (bk && bkList.length && bk.uploadedByTeacher === true) {
+      return Object.assign({}, bk, { cls: key, setId: String(bk.setId || ""), questions: bkList });
     }
     return { setId: "", title: "Sunday Assessment (" + key + ")", minutes: 5, message: "No Questions available", questions: [] };
   }
@@ -372,9 +370,9 @@ window.onerror = function (msg, _src, line) {
       if (!list.length) return;
       var normCls = normClsKey(v.cls || k);
       if (!normCls) return;
-      var sid = String(v.setId || ("set_" + normCls.replace(/\s+/g, "_").toLowerCase()));
+      var sid = String(v.setId || "");
       if (isTeacherPublished(v, sid, normCls)) {
-        var cleanCfg = Object.assign({}, v, { cls: normCls, setId: sid, questions: list });
+        var cleanCfg = Object.assign({}, v, { cls: normCls, setId: sid, uploadedByTeacher: true, questions: list });
         CFGS[normCls] = cleanCfg;
         PUBLISHED_CLASSES[normCls] = sid;
         saveLocalCfgBackup(normCls, cleanCfg);
@@ -633,36 +631,8 @@ window.onerror = function (msg, _src, line) {
       launchWithCfg(name, cls, cfg);
       return;
     }
-    if ($("sOut")) $("sOut").textContent = cls + " ke liye questions check ho rahe hain...";
-    fetch("/api/portal?t=" + Date.now(), { cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (d && d.configs) ingestConfigs(d.configs);
-        cfg = getCfg(cls);
-        if (cfg.questions && cfg.questions.length) {
-          launchWithCfg(name, cls, cfg);
-          return;
-        }
-        return fetch("/api/configs/" + encodeURIComponent(cls) + "?t=" + Date.now(), { cache: "no-store" })
-          .then(function (r2) { return r2.ok ? r2.json() : null; })
-          .then(function (c2) {
-            if (c2 && Array.isArray(c2.questions) && c2.questions.length) {
-              var map = {}; map[cls] = Object.assign({ cls: cls, uploadedByTeacher: true }, c2);
-              ingestConfigs(map);
-              cfg = getCfg(cls);
-            }
-            if (cfg.questions && cfg.questions.length) {
-              launchWithCfg(name, cls, cfg);
-            } else {
-              if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
-              alert("No Questions available (" + cls + ").");
-            }
-          });
-      })
-      .catch(function () {
-        if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
-        alert("No Questions available (" + cls + ").");
-      });
+    if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
+    alert("No Questions available (" + cls + ").");
   }
 
   function openConfirmSubmit() {
@@ -717,7 +687,8 @@ window.onerror = function (msg, _src, line) {
   function showResultDetail(rowIdx) {
     var r = RESULTS[rowIdx]; if (!r || !$("resDetail")) return;
     var cls = r.cls || "Class 1", cfg = getCfg(cls), qList = Array.isArray(cfg.questions) ? cfg.questions : [], ansArr = Array.isArray(r.lockedAnswers) ? r.lockedAnswers : [];
-    var html = "<div><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong> <button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
+    var photoHtml = (r.photo ? "<img class='thumb' src='" + r.photo + "' alt='Start photo'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "' alt='Last check'/>" : "");
+    var html = "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><div><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong><div style='margin-top:6px'>" + (photoHtml || "No photo") + "</div></div><button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
     html += qList.length ? qList.map(function (q, i) {
       var picked = ansArr[i], ok = picked !== undefined && picked !== null && Number(picked) === Number(q.ans);
       return "<div style='margin-top:8px'><strong>Q" + (i + 1) + ".</strong> " + q.q + "<div class='" + (ok ? "oktxt" : "badtxt") + "'>Locked: " + (q.options[picked] || "Not locked") + " | Correct: " + q.options[q.ans] + "</div></div>";
@@ -731,9 +702,11 @@ window.onerror = function (msg, _src, line) {
     var clsFilter = ($("fCls") && $("fCls").value) || "", nameFilter = (($("fName") && $("fName").value) || "").trim().toLowerCase();
     var filtered = RESULTS.filter(function (r) { return (!clsFilter || r.cls === clsFilter) && (!nameFilter || String(r.name || "").toLowerCase().indexOf(nameFilter) !== -1); });
     $("resWrap").innerHTML = filtered.length
-      ? "<table><tr><th>Name</th><th>Class</th><th>Score</th><th>Tabs</th></tr>" + filtered.map(function (r, i) {
-          return "<tr class='clickrow' onclick='MC.showDetail(" + i + ")'><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.tabSwitches || 0) + "</td></tr>";
-        }).join("") + "</table>"
+      ? "<table><tr><th>Photos</th><th>Name</th><th>Class</th><th>Score</th><th>Tabs</th></tr>" + filtered.map(function (r) {
+          var realIdx = RESULTS.indexOf(r);
+          var imgs = (r.photo ? "<img class='thumb' src='" + r.photo + "' alt='Start photo'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "' alt='Last check'/>" : "");
+          return "<tr class='clickrow' onclick='MC.showDetail(" + realIdx + ")'><td>" + (imgs || "-") + "</td><td>" + r.name + "</td><td>" + r.cls + "</td><td>" + r.score + "</td><td>" + (r.tabSwitches || 0) + "</td></tr>";
+        }).join("") + "</table><div style='font-size:11.5px;color:#94a3b8;margin-top:4px'>Tap any row for photo &amp; answer breakdown.</div>"
       : "<div style='margin-top:8px;color:#cbd5e1'>No matching results.</div>";
   }
   function loadResults() { fetch("/api/results").then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) { RESULTS = Array.isArray(rows) ? rows : []; renderResults(); }).catch(function () {}); }
