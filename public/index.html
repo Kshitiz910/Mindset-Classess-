@@ -215,9 +215,7 @@ window.onerror = function (msg, _src, line) {
   try {
     if (localStorage.getItem("mc_purged_v20") !== "1") {
       Object.keys(localStorage).forEach(function (k) {
-        if (k.indexOf("mc_") === 0 && k !== "mc_dev") {
-          localStorage.removeItem(k);
-        }
+        if (k.indexOf("mc_") === 0 && k !== "mc_dev") localStorage.removeItem(k);
       });
       localStorage.setItem("mc_purged_v20", "1");
     }
@@ -240,16 +238,25 @@ window.onerror = function (msg, _src, line) {
       return map && map[cls] ? map[cls] : null;
     } catch (e) { return null; }
   }
+  function parseAnsIndex(rawAns, optsLen) {
+    if (typeof rawAns === "number" && !isNaN(rawAns)) return Math.max(0, Math.min(optsLen - 1, Math.floor(rawAns)));
+    var s = String(rawAns == null ? 0 : rawAns).trim().toUpperCase();
+    var map = { A: 0, B: 1, C: 2, D: 3, E: 4 };
+    if (map[s] !== undefined) return Math.min(optsLen - 1, map[s]);
+    var n = Number(s);
+    if (!isNaN(n)) return Math.max(0, Math.min(optsLen - 1, Math.floor(n)));
+    return 0;
+  }
   function normalizeQuestions(raw) {
     if (!Array.isArray(raw)) return [];
     return raw.map(function (item) {
       if (!item || typeof item !== "object") return null;
-      var qText = String(item.q || item.question || "").trim();
-      var opts = Array.isArray(item.options) ? item.options.map(function (o) { return String(o); }) : [];
-      var ans = Number(item.ans);
-      if (!qText || opts.length < 2 || isNaN(ans)) return null;
-      if (ans < 0 || ans >= opts.length) ans = 0;
-      return { q: qText, options: opts, ans: ans };
+      var qText = String(item.q || item.question || item.text || "").trim();
+      var rawOpts = Array.isArray(item.options) ? item.options : (Array.isArray(item.choices) ? item.choices : []);
+      var opts = rawOpts.map(function (o) { return String(o); }).filter(function (o) { return o.length > 0; });
+      if (!qText || opts.length < 2) return null;
+      var ansRaw = (item.ans !== undefined) ? item.ans : ((item.answer !== undefined) ? item.answer : item.correct);
+      return { q: qText, options: opts, ans: parseAnsIndex(ansRaw, opts.length) };
     }).filter(Boolean);
   }
   function isTeacherPublished(v, sid, normCls) {
@@ -361,7 +368,6 @@ window.onerror = function (msg, _src, line) {
   }
 
   function ingestConfigs(rawCfgs) {
-    CFGS = {};
     if (!rawCfgs || typeof rawCfgs !== "object") return;
     Object.keys(rawCfgs).forEach(function (k) {
       var v = rawCfgs[k];
@@ -371,12 +377,20 @@ window.onerror = function (msg, _src, line) {
       var normCls = normClsKey(v.cls || k);
       if (!normCls) return;
       var sid = String(v.setId || "");
-      if (isTeacherPublished(v, sid, normCls)) {
-        var cleanCfg = Object.assign({}, v, { cls: normCls, setId: sid, uploadedByTeacher: true, questions: list });
-        CFGS[normCls] = cleanCfg;
-        PUBLISHED_CLASSES[normCls] = sid;
-        saveLocalCfgBackup(normCls, cleanCfg);
+      if (!isTeacherPublished(v, sid, normCls)) return;
+      var existing = CFGS[normCls] || loadLocalCfgBackup(normCls);
+      var existingList = normalizeQuestions(existing && existing.questions);
+      var existingTs = Number((existing && existing.publishedAt) || 0);
+      var incomingTs = Number(v.publishedAt || 0);
+      // Protect larger teacher-published set if server returns stale smaller set
+      if (existingList.length > list.length && existingTs >= incomingTs) {
+        CFGS[normCls] = Object.assign({}, existing, { cls: normCls, questions: existingList });
+        return;
       }
+      var cleanCfg = Object.assign({}, v, { cls: normCls, setId: sid, uploadedByTeacher: true, questions: list });
+      CFGS[normCls] = cleanCfg;
+      PUBLISHED_CLASSES[normCls] = sid;
+      saveLocalCfgBackup(normCls, cleanCfg);
     });
     savePubMap();
   }
@@ -537,10 +551,7 @@ window.onerror = function (msg, _src, line) {
   }
 
   function enterExam(p, cfg) {
-    if (!qs.length) {
-      if ($("sOut")) $("sOut").textContent = "No Questions available.";
-      return;
-    }
+    if (!qs.length) { if ($("sOut")) $("sOut").textContent = "No Questions available."; return; }
     var curName = (($("sName") && $("sName").value) || "").trim() || "Student";
     var curCls = ($("sCls") && $("sCls").value) || "Class 1";
     var loc = loadLocal(curName, curCls);
@@ -627,10 +638,7 @@ window.onerror = function (msg, _src, line) {
     var name = (($("sName") && $("sName").value) || "").trim() || "Student";
     var cls = normClsKey(($("sCls") && $("sCls").value) || "Class 1");
     var cfg = getCfg(cls);
-    if (cfg.questions && cfg.questions.length) {
-      launchWithCfg(name, cls, cfg);
-      return;
-    }
+    if (cfg.questions && cfg.questions.length) { launchWithCfg(name, cls, cfg); return; }
     if ($("sOut")) $("sOut").textContent = "No Questions available (" + cls + ").";
     alert("No Questions available (" + cls + ").");
   }
@@ -724,17 +732,21 @@ window.onerror = function (msg, _src, line) {
     var rawList = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : []);
     var list = normalizeQuestions(rawList);
     if (!list.length) return alert("Valid questions nahi mile — har question mein q, options (2+) aur ans hona chahiye.");
+    var skipped = rawList.length - list.length;
     var targetCls = normClsKey(($("cCls") && $("cCls").value) || "");
     var sid = "set_" + targetCls.replace(/\s+/g, "_").toLowerCase() + "_" + Date.now();
-    var payload = { cls: targetCls, uploadedByTeacher: true, published: true, setId: sid, title: ($("cTitle") && $("cTitle").value) || ("Sunday Assessment (" + targetCls + ")"), minutes: Number(($("cMin") && $("cMin").value) || 5), questions: list };
+    var payload = { cls: targetCls, uploadedByTeacher: true, published: true, publishedAt: Date.now(), setId: sid, title: ($("cTitle") && $("cTitle").value) || ("Sunday Assessment (" + targetCls + ")"), minutes: Number(($("cMin") && $("cMin").value) || 5), questions: list };
     PUBLISHED_CLASSES[targetCls] = sid; savePubMap();
     CFGS[targetCls] = payload;
     saveLocalCfgBackup(targetCls, payload);
     sync();
     fetch("/api/configs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
       .then(function (r) { if (!r.ok) throw new Error("Server status " + r.status); return r.json().catch(function () { return {}; }); })
-      .then(function () { alert("Published for " + targetCls + " (" + list.length + " questions)"); loadPortal(); })
-      .catch(function (err) { alert("Saved locally, par server publish failed: " + (err && err.message ? err.message : "Network error")); });
+      .then(function () {
+        alert("Published for " + targetCls + " (" + list.length + " questions" + (skipped ? ", " + skipped + " invalid skipped" : "") + ")");
+        loadPortal();
+      })
+      .catch(function (err) { alert("Saved locally (" + list.length + " questions), par server publish failed: " + (err && err.message ? err.message : "Network error")); });
   }
   function resetAll() {
     fetch("/api/results", { method: "DELETE" }).then(function () {
