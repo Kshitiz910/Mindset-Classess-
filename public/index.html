@@ -238,6 +238,24 @@ window.onerror = function (msg, _src, line) {
       return map && map[cls] ? map[cls] : null;
     } catch (e) { return null; }
   }
+  function saveResultLogBackup(entry) {
+    try {
+      var arr = JSON.parse(localStorage.getItem("mc_res_log_v1") || "[]");
+      if (!Array.isArray(arr)) arr = [];
+      arr.unshift(entry);
+      if (arr.length > 50) arr.length = 50;
+      localStorage.setItem("mc_res_log_v1", JSON.stringify(arr));
+    } catch (e) {}
+  }
+  function findResultLogBackup(r) {
+    try {
+      var arr = JSON.parse(localStorage.getItem("mc_res_log_v1") || "[]");
+      if (!Array.isArray(arr)) return null;
+      return arr.find(function (x) {
+        return x && x.name === r.name && x.cls === r.cls && x.score === r.score;
+      }) || null;
+    } catch (e) { return null; }
+  }
   function parseAnsIndex(rawAns, optsLen) {
     if (typeof rawAns === "number" && !isNaN(rawAns)) return Math.max(0, Math.min(optsLen - 1, Math.floor(rawAns)));
     var s = String(rawAns == null ? 0 : rawAns).trim().toUpperCase();
@@ -672,18 +690,17 @@ window.onerror = function (msg, _src, line) {
         var origOptIdx = (qItem.optOrigMap && qItem.optOrigMap[pickedIdx] !== undefined) ? qItem.optOrigMap[pickedIdx] : pickedIdx;
         if (origQIdx >= 0 && origQIdx < origLocked.length) origLocked[origQIdx] = origOptIdx;
       }
+      var origQ = origQs[(qItem.origQIdx !== undefined) ? qItem.origQIdx : i] || qItem;
       answersLog.push({
         q: qItem.q,
-        options: qItem.options,
-        pickedIdx: pickedIdx,
         pickedText: (pickedIdx !== null && qItem.options[pickedIdx] !== undefined) ? qItem.options[pickedIdx] : "Not locked",
-        correctIdx: Number(qItem.ans),
-        correctText: (qItem.options[qItem.ans] !== undefined) ? qItem.options[qItem.ans] : "-",
+        correctText: (origQ.options && origQ.options[origQ.ans] !== undefined) ? origQ.options[origQ.ans] : (qItem.options[qItem.ans] || "-"),
         isCorrect: isCorrect
       });
     }
 
     var tot = qs.length || 1, pct = Math.round((ok / tot) * 100), scoreStr = ok + "/" + tot, pctStr = pct + "%";
+    saveResultLogBackup({ name: name, cls: cls, score: scoreStr, answersLog: answersLog, ts: Date.now() });
     setSaveBadge("Submitting...");
     fetch("/api/results", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -723,8 +740,14 @@ window.onerror = function (msg, _src, line) {
     var photoHtml = (r.photo ? "<img class='thumb' src='" + r.photo + "' alt='Start photo'/>" : "") + (r.lastCheckPhoto ? "<img class='thumb' src='" + r.lastCheckPhoto + "' alt='Last check'/>" : "");
     var html = "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><div><strong>" + r.name + " (" + cls + ") — " + r.score + "</strong><div style='margin-top:6px'>" + (photoHtml || "No photo") + "</div></div><button type='button' class='btn sec sm' onclick='MC.hideDetail()'>Close</button></div>";
 
-    if (Array.isArray(r.answersLog) && r.answersLog.length) {
-      html += r.answersLog.map(function (item, i) {
+    var log = (Array.isArray(r.answersLog) && r.answersLog.length) ? r.answersLog : null;
+    if (!log) {
+      var bk = findResultLogBackup(r);
+      if (bk && Array.isArray(bk.answersLog) && bk.answersLog.length) log = bk.answersLog;
+    }
+
+    if (log) {
+      html += log.map(function (item, i) {
         return "<div style='margin-top:8px'><strong>Q" + (i + 1) + ".</strong> " + item.q +
           "<div class='" + (item.isCorrect ? "oktxt" : "badtxt") + "'>Locked: " + (item.pickedText || "Not locked") + " | Correct: " + (item.correctText || "-") + "</div></div>";
       }).join("");
